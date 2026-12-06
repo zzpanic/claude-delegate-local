@@ -8,7 +8,7 @@ one runs at a different stage:
 | :-- | :-- | :-- | :-- |
 | 1. Model ranking | Which local model runs this job, at what effort? | `skills/delegate-local/scripts/Get-LocalModel.ps1`, `Resolve-Effort` in `Invoke-LocalDelegate.ps1`, `tiers` + `models` in `config.json` | Yes |
 | 2. Job grading | Did the worker finish, fail, time out, or need a nudge? | `Invoke-DelegateRun` in `Invoke-LocalDelegate.ps1`, `STATUS`, `failures.log` | Yes |
-| 3. Source grading | How relevant and how corroborated is each web source; is a topic covered; how confident is the report? | `skills/deep-research/references/depth-heuristic.md`, `frontmatter-schema.md`, enforced by `validate_frontmatter.py` | Scores are model-judged; the gate is deterministic |
+| 3. Source grading | How relevant and how corroborated is each web source; is a topic covered; how confident is the report? | `skills/local-deep-research/references/depth-heuristic.md`, `frontmatter-schema.md`, enforced by `validate_frontmatter.py` | Scores are model-judged; the gate is deterministic |
 | 4. Model grading | Across many jobs, how well does each model keep to the brief, and how fast is it? Which order should the tiers be in? | `skills/delegate-local/references/grading.md`, `scripts/grade_job.py`, `scripts/corpus.py`, `grading` in `config.json` | Auto rows and the table are deterministic; judge rows are your call |
 
 ```mermaid
@@ -18,7 +18,7 @@ flowchart LR
     C --> D{2. Job grading}
     D -->|DONE| E[RESULT.md / diff]
     D -->|FAILED / TIMEOUT| F[failures.log, steer or fix brief]
-    E -->|deep-research only| G{3. Source grading}
+    E -->|local-deep-research only| G{3. Source grading}
     G --> H[validate_frontmatter.py gate]
     H -->|pass| I[REPORT.md with confidence]
     H -->|fail| J[fix by hand or steer, max 2 rounds]
@@ -164,9 +164,9 @@ is left in the job directory.
 
 ---
 
-## 3. Source grading: deep-research's relevance and corroboration
+## 3. Source grading: local-deep-research's relevance and corroboration
 
-`deep-research` runs one delegate-local job per topic. That worker scores every page it reads and
+`local-deep-research` runs one delegate-local job per topic. That worker scores every page it reads and
 writes the scores into YAML frontmatter. You can then sort, filter and audit them with Obsidian
 Dataview, and `validate_frontmatter.py` checks them mechanically.
 

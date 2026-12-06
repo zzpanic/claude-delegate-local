@@ -1,4 +1,4 @@
-"""Tests for deep-research's grading gate (validate_frontmatter.py).
+"""Tests for local-deep-research's grading gate (validate_frontmatter.py).
 
 Runs the validator as a subprocess against a copy of examples/research/..., first unchanged
 (must pass), then with one defect injected per test (must fail with the expected message).
@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-VALIDATOR = REPO / "skills" / "deep-research" / "scripts" / "validate_frontmatter.py"
+VALIDATOR = REPO / "skills" / "local-deep-research" / "scripts" / "validate_frontmatter.py"
 EXAMPLE = REPO / "examples" / "research" / "prompt-caching-costs-20261206"
 SRC_A = "topics/anthropic-caching/sources/20261206-vendor-caching-docs.md"
 

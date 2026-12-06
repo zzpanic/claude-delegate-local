@@ -8,7 +8,7 @@ model**. The local model runs inside its own isolated Claude Code harness, with 
   `claude -p` worker against it, grades the outcome, and hands back a single file to read (or a
   git diff to review). Graded jobs accumulate into a per-model **grade table** (behaviour +
   tool-eval score + decode speed) that can reorder the model tiers.
-- **`deep-research`**: a multi-topic web-research workflow built on delegate-local. Local workers
+- **`local-deep-research`**: a multi-topic web-research workflow built on delegate-local. Local workers
   search, **score** and file every source with YAML frontmatter. A deterministic validator gates
   the result, and the cloud model writes a cited report from the topic summaries only.
 
@@ -27,7 +27,7 @@ cloud Claude ──brief.md──▶ Invoke-LocalDelegate.ps1 ──▶ claude -
 | Path | What |
 | :-- | :-- |
 | [`skills/delegate-local/`](skills/delegate-local/) | The skill: `SKILL.md`, scripts, brief template, worker system prompt, [protocol & gotchas](skills/delegate-local/references/protocol.md) |
-| [`skills/deep-research/`](skills/deep-research/) | Research workflow: `SKILL.md`, scoring rubric, frontmatter schema, validator |
+| [`skills/local-deep-research/`](skills/local-deep-research/) | Research workflow: `SKILL.md`, scoring rubric, frontmatter schema, validator |
 | [`docs/ranking-and-grading.md`](docs/ranking-and-grading.md) | **How model ranking, job grading, source scoring and the model grade table work** |
 | [`skills/delegate-local/references/grading.md`](skills/delegate-local/references/grading.md) | Grading rubric: verdicts, severities, control catalog, corpus schema, grade-table formula, lessons for writing briefs |
 | [`docs/architecture.md`](docs/architecture.md) | Isolation layers, job directory, concurrency, prompt caching |
@@ -47,9 +47,9 @@ cloud Claude ──brief.md──▶ Invoke-LocalDelegate.ps1 ──▶ claude -
   model with tool calling. Verified: llama-swap (basic `/v1/models` roster) and LM Studio (rich
   `/api/v0/models` roster). Reference setup: Qwen4-35B-A3B on llama-swap, 262k context,
   3 parallel slots.
-- **Python 3**, for the grading scripts and deep-research's scripts (stdlib only; PyYAML is used for an extra check if
+- **Python 3**, for the grading scripts and local-deep-research's scripts (stdlib only; PyYAML is used for an extra check if
   installed).
-- **Optional:** a Brave Search MCP server over HTTP, for deep-research (`-BraveSearch`).
+- **Optional:** a Brave Search MCP server over HTTP, for local-deep-research (`-BraveSearch`).
 
 ## Install
 
@@ -71,7 +71,7 @@ Then edit `~/.claude-delegate/config.json`:
   "maxConcurrent": 3,                           // = your server's parallel slots
   "tiers":  { "default": ["<your-model-id>"] },  // ranked substring preferences
   "models": { "<your-model>": { "efforts": ["low","medium","high"], "defaultEffort": "medium" } },
-  "braveSearchUrl": "http://<mcp-host>:<port>/mcp"   // deep-research only
+  "braveSearchUrl": "http://<mcp-host>:<port>/mcp"   // local-deep-research only
 }
 ```
 
@@ -125,7 +125,7 @@ Full explanation, with diagrams and a worked example: **[docs/ranking-and-gradin
    non-clean outcome (`FAILED`, `TIMEOUT`, `DIRTY_TREE`, `NUDGED`) gets a line in
    `~/.claude-delegate/failures.log` with turns and permission denials, so a bad brief shows up as
    a pattern.
-3. **Source grading** (deep-research). The worker scores every page it reads:
+3. **Source grading** (local-deep-research). The worker scores every page it reads:
    `relevance_score` (0–1, against *this topic*), `answers_topic` (full/partial/none) and
    `corroboration_score` (agreeing sources ÷ other sources). A page is filed only if relevance is
    ≥ 0.5 or it answers the topic. Search stops when coverage is reached, or at 4 rounds. Topic

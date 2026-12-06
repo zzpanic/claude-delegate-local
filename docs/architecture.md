@@ -94,9 +94,9 @@ The local model is good at doing and bad at planning. Plan on the cloud side, th
 into its own self-contained brief, and chain them with `-CarryFrom <previous JobDir>`. That grants
 read access to the previous `out/` and tells the worker where the previous step's `RESULT.md` is.
 
-## deep-research on top
+## local-deep-research on top
 
-`deep-research` is the main consumer:
+`local-deep-research` is the main consumer:
 
 ```mermaid
 flowchart TD

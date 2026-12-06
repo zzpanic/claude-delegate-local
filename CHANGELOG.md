@@ -3,6 +3,15 @@
 Dates are when a behavior was established on the reference setup. Evidence for each is in
 `skills/delegate-local/references/protocol.md`.
 
+## 1.2.0 — 2026-12-06 (rename)
+
+- `deep-research` renamed to **`local-deep-research`**: Anthropic ships a built-in skill named
+  `deep-research`, and two skills with one name and overlapping triggers make it unpredictable
+  which one runs. Install with `-Skills local-deep-research`; remove an older
+  `~/.claude/skills/deep-research` copy of this skill by hand.
+- Text is model-neutral (`references/local-delegation.md`, `assets/topic-task.template.md`).
+- Lint pass (ruff) on all Python scripts.
+
 ## 1.1.0 — 2026-12-06 (model grading)
 
 - `scripts/grade_job.py`: grades a finished job directory into corpus rows (C1, C2, T1, W1, P1,

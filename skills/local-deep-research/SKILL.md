@@ -1,16 +1,16 @@
 ---
-name: deep-research
+name: local-deep-research
 description: >-
   Runs a structured, cited, multi-topic research workflow: decomposes a question
   into discrete topics, confirms scope with the user, delegates web research per
-  topic to a local cheap model (via delegate-local) that searches, scores, and
+  topic to a local model (via delegate-local, not cloud subagents) that searches, scores, and
   files individual sources with validated frontmatter, then synthesizes a final
   cited report. Use this whenever the user asks a broad or open-ended research question that
   benefits from being broken into sub-topics and needs a durable, citable record
   of sources on disk (Obsidian/Dataview-queryable) — not a single quick WebSearch
   answer. Trigger on requests like "research X for me", "look into X and write it
-  up", "I need a report on X", "investigate X thoroughly", "what's the current
-  state of X", or "compare X and Y in depth" — even if the user never says "deep
+  up", "I need a report on X", "investigate X thoroughly", or "compare X and Y
+  in depth" — even if the user never says "deep
   research" explicitly. Do not use this for a single factual lookup answerable
   with one search.
 ---

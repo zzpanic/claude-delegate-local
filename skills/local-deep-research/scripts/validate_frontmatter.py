@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lint deep-research frontmatter against the schema — catches the drift that
+"""Lint local-deep-research frontmatter against the schema — catches the drift that
 silently breaks Dataview queries and dead-ends citation click-throughs.
 
 Checks, for every markdown file it's given:

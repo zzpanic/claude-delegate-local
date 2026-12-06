@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Install the delegate-local (and optionally deep-research) skills into Claude Code.
+    Install the delegate-local (and optionally local-deep-research) skills into Claude Code.
 
 .DESCRIPTION
     Copies skills/<name> into ~/.claude/skills/<name> and creates ~/.claude-delegate/config.json
@@ -15,8 +15,8 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('delegate-local', 'deep-research')]
-    [string[]]$Skills = @('delegate-local', 'deep-research'),
+    [ValidateSet('delegate-local', 'local-deep-research')]
+    [string[]]$Skills = @('delegate-local', 'local-deep-research'),
     [string]$SkillsDir = (Join-Path $HOME '.claude/skills'),
     [switch]$Force
 )
@@ -24,9 +24,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSCommandPath
 
-if ($Skills -contains 'deep-research' -and $Skills -notcontains 'delegate-local' -and
+if ($Skills -contains 'local-deep-research' -and $Skills -notcontains 'delegate-local' -and
     -not (Test-Path (Join-Path $SkillsDir 'delegate-local'))) {
-    throw 'deep-research runs on top of delegate-local. Install delegate-local too.'
+    throw 'local-deep-research runs on top of delegate-local. Install delegate-local too.'
 }
 
 # --- prerequisites (warn, do not block) ------------------------------------------------------
@@ -36,8 +36,8 @@ if ($PSVersionTable.PSVersion.Major -lt 7) {
 foreach ($tool in @('claude', 'git')) {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { Write-Warning "'$tool' not found on PATH." }
 }
-if ($Skills -contains 'deep-research' -and -not (Get-Command python -ErrorAction SilentlyContinue)) {
-    Write-Warning "'python' not found on PATH; deep-research's scripts need Python 3."
+if ($Skills -contains 'local-deep-research' -and -not (Get-Command python -ErrorAction SilentlyContinue)) {
+    Write-Warning "'python' not found on PATH; local-deep-research's scripts need Python 3."
 }
 
 # --- skills ----------------------------------------------------------------------------------
@@ -74,7 +74,7 @@ if (Test-Path $configPath) {
 Write-Host @"
 
 Next:
-  1. Edit $configPath (baseUrl, tiers, models, maxConcurrent; braveSearchUrl for deep-research).
+  1. Edit $configPath (baseUrl, tiers, models, maxConcurrent; braveSearchUrl for local-deep-research).
   2. Check model ranking:  pwsh "$SkillsDir/delegate-local/scripts/Get-LocalModel.ps1" -Tier default
   3. Smoke test:           see README.md -> "Verify the install".
 "@

@@ -13,7 +13,7 @@ Model ids, hosts and tokens are hardcoded nowhere else.
 | `lockTimeoutSec` | `1800` | per job | Age after which an *unparseable* lock file is considered stale (normal locks use PID liveness) |
 | `maxConcurrent` | `1` | live | Lock slots. Match your server's parallel decode slots |
 | `lockWaitSec` | `7200` | live | How long a `QUEUED` job waits before `FAILED` |
-| `braveSearchUrl` | — | per job | MCP-over-HTTP endpoint used by `-BraveSearch`. Needed by deep-research |
+| `braveSearchUrl` | — | per job | MCP-over-HTTP endpoint used by `-BraveSearch`. Needed by local-deep-research |
 | `tiers` | — | per job | Model ranking: ordered substring preferences. See [ranking](ranking-and-grading.md#1-model-ranking-picking-the-model-and-effort) |
 | `models` | — | per job | Per-model effort profiles: `efforts`, `defaultEffort`, `reasoningOffEffort` |
 

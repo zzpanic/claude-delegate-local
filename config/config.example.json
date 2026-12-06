@@ -20,7 +20,7 @@
   "_lockWaitSec_comment": "How long a QUEUED job waits for a free slot before failing.",
   "lockWaitSec": 7200,
 
-  "_braveSearchUrl_comment": "Optional. MCP-over-HTTP server exposing Brave Search tools, granted to a job only when it is launched with -BraveSearch. Required by the deep-research skill.",
+  "_braveSearchUrl_comment": "Optional. MCP-over-HTTP server exposing Brave Search tools, granted to a job only when it is launched with -BraveSearch. Required by the local-deep-research skill.",
   "braveSearchUrl": "http://localhost:5050/mcp",
 
   "_tiers_comment": "MODEL RANKING. Each tier is an ordered list of substrings matched against the live roster's model ids. The first preference that matches any tool-use-capable model wins; among its matches an already-loaded model beats an unloaded one. See docs/ranking-and-grading.md.",

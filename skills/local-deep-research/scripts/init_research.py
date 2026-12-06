@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scaffold a deep-research workspace. Two subcommands, used in sequence:
+"""Scaffold a local-deep-research workspace. Two subcommands, used in sequence:
 
   1. Before the confirmation checkpoint, create the research root and a
      valid (but topic-less) PLAN.md stub:
