@@ -63,6 +63,7 @@ foreach ($name in $Skills) {
 $delegateRoot = Join-Path $HOME '.claude-delegate'
 $configPath   = Join-Path $delegateRoot 'config.json'
 $null = New-Item -ItemType Directory -Path (Join-Path $delegateRoot 'jobs') -Force
+$null = New-Item -ItemType Directory -Path (Join-Path $delegateRoot 'grades') -Force
 if (Test-Path $configPath) {
     Write-Host "Kept existing $configPath"
 } else {

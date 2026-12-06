@@ -47,6 +47,15 @@ what the two write scopes below exist to prevent.
 3. **Read `out\RESULT.md`** from the returned job directory. Nothing else needs reading unless
    something went wrong.
 
+4. **Grade the job.** `python -I "$HOME\.claude\skills\delegate-local\scripts\grade_job.py" <JobDir> --append`
+   records the mechanical controls (result written, contract headings, timeout, permission
+   denials, Project-mode diff scope, cited `path:line` exists, repeated tool errors) in
+   `~/.claude-delegate/grades/observations.jsonl`. If you judged the result yourself (a wrong
+   claim, a skipped item), add `source: "judge"` rows with `corpus.py add`. `corpus.py grades`
+   turns the corpus plus benchmark scores into the per-model grade table that orders the tiers.
+   Rubric, control ids and what earlier grading taught about writing briefs:
+   [references/grading.md](references/grading.md).
+
 ## Choosing the write scope
 
 This is the decision that determines whether delegation actually saves anything.

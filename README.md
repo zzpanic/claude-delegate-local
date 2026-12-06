@@ -6,7 +6,8 @@ model**. The local model runs inside its own isolated Claude Code harness, with 
 
 - **`delegate-local`**: the core skill. It ranks and picks a local model, runs a sandboxed
   `claude -p` worker against it, grades the outcome, and hands back a single file to read (or a
-  git diff to review).
+  git diff to review). Graded jobs accumulate into a per-model **grade table** (behaviour +
+  tool-eval score + decode speed) that can reorder the model tiers.
 - **`deep-research`**: a multi-topic web-research workflow built on delegate-local. Local workers
   search, **score** and file every source with YAML frontmatter. A deterministic validator gates
   the result, and the cloud model writes a cited report from the topic summaries only.
@@ -27,12 +28,13 @@ cloud Claude ──brief.md──▶ Invoke-LocalDelegate.ps1 ──▶ claude -
 | :-- | :-- |
 | [`skills/delegate-local/`](skills/delegate-local/) | The skill: `SKILL.md`, scripts, brief template, worker system prompt, [protocol & gotchas](skills/delegate-local/references/protocol.md) |
 | [`skills/deep-research/`](skills/deep-research/) | Research workflow: `SKILL.md`, scoring rubric, frontmatter schema, validator |
-| [`docs/ranking-and-grading.md`](docs/ranking-and-grading.md) | **How model ranking, job grading, and source scoring work** |
+| [`docs/ranking-and-grading.md`](docs/ranking-and-grading.md) | **How model ranking, job grading, source scoring and the model grade table work** |
+| [`skills/delegate-local/references/grading.md`](skills/delegate-local/references/grading.md) | Grading rubric: verdicts, severities, control catalog, corpus schema, grade-table formula, lessons for writing briefs |
 | [`docs/architecture.md`](docs/architecture.md) | Isolation layers, job directory, concurrency, prompt caching |
 | [`docs/configuration.md`](docs/configuration.md) | Every `config.json` key, and how to add your model |
 | [`config/config.example.json`](config/config.example.json) | Config template |
 | [`examples/`](examples/) | Example briefs, invocation cheat sheet, an example research tree |
-| [`tests/`](tests/) | Validator tests (Python) and model-ranking tests against a mock server (PowerShell) |
+| [`tests/`](tests/) | Validator and grading tests (Python), model-ranking tests against a mock server (PowerShell) |
 | [`install.ps1`](install.ps1) | Installer |
 
 ## Requirements
@@ -45,7 +47,7 @@ cloud Claude ──brief.md──▶ Invoke-LocalDelegate.ps1 ──▶ claude -
   model with tool calling. Verified: llama-swap (basic `/v1/models` roster) and LM Studio (rich
   `/api/v0/models` roster). Reference setup: Qwen4-35B-A3B on llama-swap, 262k context,
   3 parallel slots.
-- **Python 3**, for deep-research's scripts (stdlib only; PyYAML is used for an extra check if
+- **Python 3**, for the grading scripts and deep-research's scripts (stdlib only; PyYAML is used for an extra check if
   installed).
 - **Optional:** a Brave Search MCP server over HTTP, for deep-research (`-BraveSearch`).
 
@@ -130,11 +132,24 @@ Full explanation, with diagrams and a worked example: **[docs/ranking-and-gradin
    `status` and report `confidence` roll up from those scores, and `validate_frontmatter.py`
    enforces that all of it is present, well-typed and link-traceable before anything is called
    done.
+4. **Model grading** (across jobs). `grade_job.py` turns each finished job into corpus rows: one
+   per control (result written, contract headings, timeout, write-scope attempts, diff scope,
+   cited `path:line` exists, repeated tool errors), each `kept` / `drift` / `breach` with a
+   severity. You add judge rows for what a script cannot see. `corpus.py grades` combines the
+   rows with tool-eval-bench scores and BetterBench decode speed into an A-F grade per model,
+   ranks by grade then speed, and `--apply` writes the result into `tiers` (with a backup).
+
+```powershell
+$G = "$HOME\.claude\skills\delegate-local\scripts"
+python -I "$G\grade_job.py" <JobDir> --append
+python -I "$G\corpus.py" ingest-betterbench <results.json>
+python -I "$G\corpus.py" grades
+```
 
 ## Tests
 
 ```powershell
-python -m unittest discover -s tests -v             # grading gate: 13 cases
+python -m unittest discover -s tests -v             # source validator + job grader + grade table: 32 cases
 pwsh -NoProfile -File tests/Test-ModelRanking.ps1   # model ranking vs a mock /v1/models + script parse check
 ```
 

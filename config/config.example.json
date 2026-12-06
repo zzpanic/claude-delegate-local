@@ -30,6 +30,14 @@
     "long":    ["qwen4-35b-a3b", "qwen3.8-27b"]
   },
 
+  "_grading_comment": "MODEL GRADE TABLE (scripts/corpus.py grades). weights: how behaviour (graded job observations) and tooleval (tool-eval-bench score) combine into quality. judgeWeight: a judge row counts this many times an auto row (mechanical checks mostly pass; drift shows in judgement). minObservations: below this a grade is provisional and ranks after evidenced models in its band. aliases: join ids that differ between tools, e.g. a BetterBench model name and the roster id. See references/grading.md.",
+  "grading": {
+    "weights": { "behaviour": 0.6, "tooleval": 0.4 },
+    "judgeWeight": 3,
+    "minObservations": 20,
+    "aliases": { "qwen3.8-27b": "qwen3.8-27b-vllm" }
+  },
+
   "_models_comment": "Per-model effort profiles, matched by substring against the resolved model id (first match wins). 'efforts' = the levels the model's chat template accepts (probe your server: a level outside the set is a 400 on the first request). 'defaultEffort' is used when -Effort is not given. 'reasoningOffEffort' is what -Reasoning off maps to, because the CLI cannot actually disable thinking on non-Anthropic model ids.",
   "models": {
     "qwen4": {

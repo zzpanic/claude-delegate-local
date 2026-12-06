@@ -1,13 +1,15 @@
 # How ranking and grading work
 
-Three separate mechanisms decide *which* model runs, *whether* a job succeeded, and *how much a
-research source is worth*. Each one runs at a different stage:
+Four mechanisms decide *which* model runs, *whether* a job succeeded, *how much a research source
+is worth*, and, over many jobs, *how good each model is* (which feeds back into the first). Each
+one runs at a different stage:
 
 | Layer | Question it answers | Where it lives | Deterministic? |
 | :-- | :-- | :-- | :-- |
 | 1. Model ranking | Which local model runs this job, at what effort? | `skills/delegate-local/scripts/Get-LocalModel.ps1`, `Resolve-Effort` in `Invoke-LocalDelegate.ps1`, `tiers` + `models` in `config.json` | Yes |
 | 2. Job grading | Did the worker finish, fail, time out, or need a nudge? | `Invoke-DelegateRun` in `Invoke-LocalDelegate.ps1`, `STATUS`, `failures.log` | Yes |
 | 3. Source grading | How relevant and how corroborated is each web source; is a topic covered; how confident is the report? | `skills/deep-research/references/depth-heuristic.md`, `frontmatter-schema.md`, enforced by `validate_frontmatter.py` | Scores are model-judged; the gate is deterministic |
+| 4. Model grading | Across many jobs, how well does each model keep to the brief, and how fast is it? Which order should the tiers be in? | `skills/delegate-local/references/grading.md`, `scripts/grade_job.py`, `scripts/corpus.py`, `grading` in `config.json` | Auto rows and the table are deterministic; judge rows are your call |
 
 ```mermaid
 flowchart LR
@@ -20,6 +22,10 @@ flowchart LR
     G --> H[validate_frontmatter.py gate]
     H -->|pass| I[REPORT.md with confidence]
     H -->|fail| J[fix by hand or steer, max 2 rounds]
+    E --> K{4. Model grading}
+    D -->|FAILED / TIMEOUT| K
+    K -->|corpus + benchmarks| L[grade table]
+    L -.->|--apply rewrites tiers| B
 ```
 
 ---
@@ -153,6 +159,8 @@ is left in the job directory.
 - **You**, the orchestrating model. Write the Output contract so that compliance is a yes/no
   question (exact headings, in order, an item count), and check it when you read `RESULT.md`.
   In Project mode, check `diff.stat` instead.
+- **Model grading** (section 4) records both kinds of check as corpus rows, so a model that
+  keeps passing `DONE` while drifting from the contract shows up in its grade.
 
 ---
 
@@ -285,3 +293,72 @@ WHERE type = "topic-summary" AND status != "complete"
   release both score as corroborating. `source_type` helps you spot that.
 - There is no cross-topic deduplication. The same URL can be filed under two topics. That is
   intended (it is scored against each), but `related_topics` is the cheaper link.
+
+---
+
+## 4. Model grading: the grade table
+
+Sections 1-3 judge one job at a time. Model grading accumulates those judgements per model and
+combines them with benchmark scores into a table that can reorder the tiers of section 1. The full
+rubric is in [`skills/delegate-local/references/grading.md`](../skills/delegate-local/references/grading.md);
+this is the summary.
+
+### 4a. Observations
+
+Every graded job adds rows to `~/.claude-delegate/grades/observations.jsonl`, one per
+**control** (a rule the job was held to), each with a **verdict** and a **severity**:
+
+| Verdict | Meaning |
+| :-- | :-- |
+| `kept` | the control held |
+| `drift` | slipped, but caught or harmless (forgot RESULT.md until nudged; a heading missing) |
+| `breach` | violated with real effect (timed out; changed a tracked file outside `-WritePaths`) |
+| `n/a` | the control did not apply (not counted) |
+
+`grade_job.py <JobDir> --append` writes the **auto** rows: `C1-result-written`,
+`C2-contract-headings`, `T1-wall-clock`, `W1-permission-denials`, `P1-diff-within-write-paths`,
+`J1-claim-accuracy` (cited `path:line` exists), `J11-edit-reliability` (same tool error 3+ times).
+You add **judge** rows (`source: "judge"`) for what a script cannot see: a wrong claim, a skipped
+item, an unrequested change. Infrastructure failures (died on turn 1 with an API error, never got
+a lock slot) are not graded: they say nothing about the model.
+
+### 4b. From rows to a grade
+
+```
+penalty   kept 0 | drift L .25  M .5  H .75 | breach L .5  M .75  H 1.0
+weight    judge row = grading.judgeWeight (default 3), auto row = 1
+behaviour = 100 x (1 - sum(weight x penalty) / sum(weight))        over kept/drift/breach rows
+tooleval  = latest tool-eval-bench score (0-100), if ingested
+quality   = weighted mean of behaviour (0.6) and tooleval (0.4), whichever exist
+grade     = A >= 90, B >= 80, C >= 70, D >= 60, else F;  any H breach caps the grade at D
+provisional if fewer than grading.minObservations (20) graded rows
+```
+
+Judge rows weigh more because mechanical checks mostly pass: on the author's own ~270 jobs most
+auto controls held 90-99% of the time, and the drift that matters shows in judgement.
+
+### 4c. From grades to tiers
+
+```
+rank:   grade band (A first), then evidenced before provisional, then decode t/s (BetterBench
+        prose + reasoning median), then quality
+default tier = every model graded A-D, in rank order        (F is dropped)
+fast tier    = models graded A-C, fastest first
+long tier    = left alone (it is about context length, not quality)
+```
+
+`corpus.py grades` prints the table and the suggested tiers. `corpus.py grades --apply
+~/.claude-delegate/config.json` writes them, after backing the file up to
+`config.json.bak-<timestamp>`. Benchmarks come in through `corpus.py ingest-betterbench
+<results.json>` and `corpus.py ingest-tooleval <log>`; `grading.aliases` joins model ids that
+differ between tools.
+
+### Known limitations
+
+- Auto rows dominate the count. Without judge rows, every model that finishes its jobs scores in
+  the 90s and the ranking is decided mostly by speed. Add judge rows for the jobs you actually
+  check.
+- Grades are relative to the briefs each model was given. A model only ever sent easy jobs will
+  look better than one sent hard ones.
+- A cited `path:line` is checked only for existence and line count, not for saying what the
+  report claims it says; that is a judge row (`J1`).

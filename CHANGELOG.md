@@ -3,6 +3,18 @@
 Dates are when a behavior was established on the reference setup. Evidence for each is in
 `skills/delegate-local/references/protocol.md`.
 
+## 1.1.0 — 2026-12-06 (model grading)
+
+- `scripts/grade_job.py`: grades a finished job directory into corpus rows (C1, C2, T1, W1, P1,
+  J1, J11). Infrastructure failures are reported and not graded.
+- `scripts/corpus.py`: validated append-only corpus (`add`, `check`, `summary`), benchmark ingest
+  (`ingest-tooleval`, `ingest-betterbench`), and the per-model grade table (`grades`,
+  `grades --apply` to rewrite `tiers.default` / `tiers.fast` with a backup).
+- `references/grading.md`: verdict/severity rubric and control catalog ported from the earlier
+  local-agent session-review method, plus the drift lessons it taught, turned into brief guidance.
+- `grading` section in `config.example.json` (weights, judgeWeight, minObservations, aliases).
+- SKILL.md workflow gains step 4, "grade the job"; docs section 4 describes the grade table.
+
 ## 1.0.0 — 2026-12-06 (first public packaging)
 
 - Packaged `delegate-local` and `deep-research` as an installable repo with `install.ps1`,
