@@ -54,8 +54,8 @@ cloud Claude ──brief.md──▶ Invoke-LocalDelegate.ps1 ──▶ claude -
 ## Install
 
 ```powershell
-git clone <this repo> Claude-Delegate-Local
-cd Claude-Delegate-Local
+git clone <this repo> claude-delegate-local
+cd claude-delegate-local
 pwsh ./install.ps1                         # both skills; or: -Skills delegate-local
 ```
 
