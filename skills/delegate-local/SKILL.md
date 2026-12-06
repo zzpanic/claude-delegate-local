@@ -8,7 +8,7 @@ user-invocable: false
 
 Runs a second, isolated Claude Code process against the local model resolved from
 `~\.claude-delegate\config.json` (`baseUrl` + `tiers`). The endpoint must speak the native
-Anthropic `/v1/messages` API (llama-swap, LM Studio and llama.cpp's server all do). The reference
+Anthropic `/v1/messages` API (verified with llama-swap and LM Studio). The reference
 setup is `qwen4-35b-a3b` on llama-swap: 262144-token context, default effort `high`. The local
 worker gets Read, Glob, Grep, Write and Edit: a real agent loop, not a one-shot completion. You
 hand it a brief on disk and read its answer from disk.

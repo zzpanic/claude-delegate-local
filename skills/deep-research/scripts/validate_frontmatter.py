@@ -156,16 +156,24 @@ def split_inline_list(inner):
     while k < len(inner):
         c = inner[k]
         if q == '"' and c == "\\" and k + 1 < len(inner):
-            buf += inner[k:k + 2]; k += 2; continue
+            buf += inner[k:k + 2]
+            k += 2
+            continue
         if q == "'" and c == "'" and inner[k + 1:k + 2] == "'":
-            buf += "''"; k += 2; continue
+            buf += "''"
+            k += 2
+            continue
         if q is None and c in "\"'" and not buf.strip():
             q = c
         elif q is not None and c == q:
             q = None
         elif q is None and c == ",":
-            items.append(buf.strip()); buf = ""; k += 1; continue
-        buf += c; k += 1
+            items.append(buf.strip())
+            buf = ""
+            k += 1
+            continue
+        buf += c
+        k += 1
     if buf.strip():
         items.append(buf.strip())
     return items
@@ -183,10 +191,12 @@ def _quoted_end(s):
                             f"{YAML_WHY}. Fix: put strings containing backslashes "
                             f"(Windows paths) in single quotes, doubling any inner ' as '', "
                             f"or write '\\\\'")
-            k += 2; continue
+            k += 2
+            continue
         if c == q:
             if q == "'" and s[k + 1:k + 2] == "'":
-                k += 2; continue
+                k += 2
+                continue
             return k, None
         k += 1
     return -1, (f"quoted string is not closed on the same line -- {YAML_WHY}. "

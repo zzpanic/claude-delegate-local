@@ -1,20 +1,20 @@
-# Delegating per-topic research to Qwen via delegate-local
+# Delegating per-topic research to a local model via delegate-local
 
 This is what step 4 of SKILL.md means by "delegate research." No Agent-tool subagents are
 involved here — you (the model reading SKILL.md right now) invoke `delegate-local` directly via
 the PowerShell tool, once per confirmed topic. Each invocation launches a real, separate Claude
-Code harness running against a local Qwen model, with real Read/Glob/Grep/Write/Edit tools plus a
+Code harness running against a local model, with real Read/Glob/Grep/Write/Edit tools plus a
 Brave Search MCP server — not a raw completion call. It genuinely does the topic's research: web
 search, reading page content, scoring, filing, and writing the summary.
 
-Why Qwen and not you: this is real but mechanical-ish work — search, extract, score against a
+Why the local model and not you: this is real but mechanical-ish work — search, extract, score against a
 clear rubric, file with exact formatting — and it doesn't need your full reasoning weight. That's
 better spent on the topic decomposition you already did and the final synthesis waiting in step 5.
 It's also free: local inference costs no cloud tokens, only wall-clock time.
 
 ## 1. Compose the brief, per topic
 
-Read `assets/qwen-topic-task.template.md` and fill in every `{{PLACEHOLDER}}`:
+Read `assets/topic-task.template.md` and fill in every `{{PLACEHOLDER}}`:
 
 | Placeholder | Value |
 |---|---|
@@ -27,8 +27,8 @@ Read `assets/qwen-topic-task.template.md` and fill in every `{{PLACEHOLDER}}`:
 | `{{ROOT}}` | absolute path to the research root (`research/<slug>-<date>/`) |
 
 Write the filled-in brief to a temp file (anywhere convenient — it's read by the orchestrating
-`Invoke-LocalDelegate.ps1` script on your side, not by Qwen, so it doesn't need to be inside any
-path you grant Qwen read access to).
+`Invoke-LocalDelegate.ps1` script on your side, not by the worker, so it doesn't need to be inside any
+path you grant the worker read access to).
 
 ## 2. Launch, one job per topic, in a tight loop
 
@@ -45,14 +45,14 @@ Notes on the flags:
 
 - **`-BraveSearch`** is what grants the Brave Search MCP tools (`mcp__brave-search__*`) —
   `brave_web_search` for discovery, `brave_llm_context` for actually reading a page's content
-  (this is Qwen's equivalent of WebFetch; plain search results are snippets, not enough to score
+  (this is the worker's equivalent of WebFetch; plain search results are snippets, not enough to score
   or cite from).
-- **`-ReadPaths`** — be generous. Qwen is running inside a real harness with real Read/Glob/Grep,
+- **`-ReadPaths`** — be generous. The worker is running inside a real harness with real Read/Glob/Grep,
   so there's no reason to withhold context out of caution. Grant it the skill's `references/`
   folder (so it can read `frontmatter-schema.md` and `depth-heuristic.md` itself, per the brief)
   and the whole research root (so it can see `PLAN.md` and, incidentally, what sibling topics have
   already filed, which is harmless since it can't write there).
-- **No `-WriteScope` / `-WritePaths`** — this leaves the default, `Job` scope: Qwen writes
+- **No `-WriteScope` / `-WritePaths`** — this leaves the default, `Job` scope: the worker writes
   `sources/*.md` and `summary.md` into its own isolated `<JobDir>\out\` folder (its working
   directory), using the same relative layout the brief describes, not the real topic folder
   directly. `Project` scope (writing directly into the real tree) was tried first and hit a real
@@ -83,7 +83,7 @@ resume it directly and synchronously, which reliably works and lets you see any 
 
 ## 4. Copy the results into the real tree
 
-Once a job is `DONE`, copy its output into place — this is on you, not Qwen, since it only wrote
+Once a job is `DONE`, copy its output into place — this is on you, not the worker, since it only wrote
 into its own isolated job folder:
 
 - every file under `<JobDir>\out\sources\` → `<ROOT>\topics\<slug>\sources\`
@@ -101,7 +101,7 @@ If it fails, look at what kind of failure it is:
 
 - **Mechanical** (a typo'd enum, a missing field, a stale-looking link) — just fix it yourself,
   directly, with the Edit tool on the copied files. They're regular files in the real tree now;
-  there's no need to round-trip back through Qwen for something this small.
+  there's no need to round-trip back through the local worker for something this small.
 - **Substantive** (no sources filed at all, citation links pointing at files that were never
   created, summary clearly not grounded in its own sources) — steer the original job to redo the
   affected part, since it reuses the warm session and its prefix cache rather than paying for a

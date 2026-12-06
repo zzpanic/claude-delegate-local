@@ -45,11 +45,11 @@ source from a given site, etc.
 1. Decompose the question into topics (you do this)
 2. Confirm scope with the user — **required, not skippable**
 3. Scaffold the workspace
-4. Delegate research — one `delegate-local` job per topic, running on a local Qwen model
+4. Delegate research — one `delegate-local` job per topic, running on a local model
 5. Final synthesis — you read only the topic summaries, write `REPORT.md`
 6. Final validation gate — **required, not skippable**
 
-Read `references/frontmatter-schema.md` before writing any frontmatter yourself — Qwen will read
+Read `references/frontmatter-schema.md` before writing any frontmatter yourself — the worker will read
 it too, but you're the one writing `PLAN.md` and `REPORT.md`'s frontmatter directly.
 
 ## 1. Decompose the question into topics
@@ -108,7 +108,7 @@ agreed and creates `topics/<slug>/sources/` for each. Topic slugs must already b
 For each confirmed topic, run one job on the local model via the `delegate-local` skill
 (`~/.claude/skills/delegate-local`), through the PowerShell tool — not the Agent tool. Full
 mechanics, the exact brief template, and the launch/poll/copy/gate sequence are in
-`references/qwen-delegation.md` — read it now if you haven't, it's short and covers the flags that
+`references/local-delegation.md` — read it now if you haven't, it's short and covers the flags that
 actually matter (`-BraveSearch` for the web-search MCP tools, generous `-ReadPaths`, `-Async`).
 
 Why the local model and not a Claude subagent: this is real but mechanical-ish work — search,
@@ -122,7 +122,7 @@ the rest wait `QUEUED`, so expect roughly ceil(N / maxConcurrent) rounds of a to
 time — factor that into what you tell the user about timing. Once a job is `DONE`, copy its output from the job's isolated folder into
 the real `topics/<slug>/` tree, then gate it (`validate_frontmatter.py` scoped to that topic
 folder) — fix small mechanical issues yourself, or steer the job to redo anything substantive, per
-`qwen-delegation.md`'s retry budget.
+`local-delegation.md`'s retry budget.
 
 If any topic ends up `insufficient`, or still fails the gate after its retry budget, tell the user
 about it now rather than silently folding it into the report as if everything went fine.
@@ -165,10 +165,10 @@ passes.
 ## Reference files
 
 - `references/frontmatter-schema.md` — the full YAML schema for all four file types. Read before
-  writing any frontmatter yourself; Qwen reads its own copy via `-ReadPaths`.
+  writing any frontmatter yourself; the worker reads its own copy via `-ReadPaths`.
 - `references/depth-heuristic.md` — the search-depth stop condition, hard cap, and the
-  corroboration-score formula. Qwen reads this itself too.
-- `references/qwen-delegation.md` — the mechanics of step 4: composing the brief, the exact
+  corroboration-score formula. The worker reads this itself too.
+- `references/local-delegation.md` — the mechanics of step 4: composing the brief, the exact
   `delegate-local` invocation, polling, and the gate-and-steer loop. Read before step 4.
 
 ## Scripts
@@ -179,4 +179,4 @@ passes.
 | `scripts/init_research.py topics "<root>" "<slugs>"` | Lock in confirmed topics, scaffold folders | you, step 3 |
 | `scripts/slugify.py` | Slug/filename generation, collision-safe | you |
 | `scripts/validate_frontmatter.py "<path>"` | The frontmatter gate — full tree or one topic folder | you, per topic (step 4) and final sweep (step 6) |
-| `~/.claude/skills/delegate-local/scripts/Invoke-LocalDelegate.ps1` | Launches the per-topic Qwen job | you, step 4 |
+| `~/.claude/skills/delegate-local/scripts/Invoke-LocalDelegate.ps1` | Launches the per-topic worker job | you, step 4 |

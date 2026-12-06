@@ -98,7 +98,7 @@ def read_jsonl(p: Path) -> list[dict]:
             try:
                 rows.append(json.loads(line))
             except ValueError as e:
-                raise SystemExit(f"error: {p}:{i}: not JSON ({e})")
+                raise SystemExit(f"error: {p}:{i}: not JSON ({e})") from None
     return rows
 
 
@@ -294,17 +294,27 @@ def apply_tiers(config_path: Path, tiers: dict) -> Path:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("add"); a.add_argument("paths", nargs="+", type=Path)
-    c = sub.add_parser("check"); c.add_argument("corpus", nargs="?", type=Path, default=CORPUS)
-    s = sub.add_parser("summary"); s.add_argument("corpus", nargs="?", type=Path, default=CORPUS)
+    a = sub.add_parser("add")
+    a.add_argument("paths", nargs="+", type=Path)
+    c = sub.add_parser("check")
+    c.add_argument("corpus", nargs="?", type=Path, default=CORPUS)
+    s = sub.add_parser("summary")
+    s.add_argument("corpus", nargs="?", type=Path, default=CORPUS)
     s.add_argument("--by", default="model")
-    t = sub.add_parser("ingest-tooleval"); t.add_argument("log", type=Path); t.add_argument("--model")
+    t = sub.add_parser("ingest-tooleval")
+    t.add_argument("log", type=Path)
+    t.add_argument("--model")
     t.add_argument("--bench", type=Path, default=BENCH)
-    b = sub.add_parser("ingest-betterbench"); b.add_argument("results", type=Path); b.add_argument("--model")
+    b = sub.add_parser("ingest-betterbench")
+    b.add_argument("results", type=Path)
+    b.add_argument("--model")
     b.add_argument("--bench", type=Path, default=BENCH)
-    g = sub.add_parser("grades"); g.add_argument("--corpus", type=Path, default=CORPUS)
-    g.add_argument("--bench", type=Path, default=BENCH); g.add_argument("--config", type=Path, default=CONFIG)
-    g.add_argument("--json", action="store_true"); g.add_argument("--apply", type=Path, metavar="CONFIG")
+    g = sub.add_parser("grades")
+    g.add_argument("--corpus", type=Path, default=CORPUS)
+    g.add_argument("--bench", type=Path, default=BENCH)
+    g.add_argument("--config", type=Path, default=CONFIG)
+    g.add_argument("--json", action="store_true")
+    g.add_argument("--apply", type=Path, metavar="CONFIG")
     a_ = ap.parse_args(argv)
 
     if a_.cmd == "add":
@@ -313,7 +323,8 @@ def main(argv: list[str] | None = None) -> int:
         corpus, rows_path = (a_.paths if len(a_.paths) == 2 else (CORPUS, a_.paths[0]))
         n, errs = add_rows(corpus, read_jsonl(rows_path))
         if errs:
-            print("\n".join(errs)); return 1
+            print("\n".join(errs))
+            return 1
         print(f"appended {n} rows to {corpus} ({len(read_jsonl(corpus))} total)")
         return 0
     if a_.cmd == "check":

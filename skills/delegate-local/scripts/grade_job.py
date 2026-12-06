@@ -259,7 +259,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, help="write the rows to this JSONL file")
     a = ap.parse_args(argv)
     if not a.job.is_dir():
-        print(f"error: {a.job} is not a directory"); return 2
+        print(f"error: {a.job} is not a directory")
+        return 2
     rows, notes = grade(a.job.resolve())
     for n in notes:
         print(f"note: {n}")
@@ -271,7 +272,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.append and rows:
         n, errs = add_rows(a.corpus, rows)
         if errs:
-            print("\n".join(errs)); return 1
+            print("\n".join(errs))
+            return 1
         print(f"appended {n} rows to {a.corpus}")
     return 0
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared slug logic — the main model, N per-topic Qwen jobs, and the validator all
+"""Shared slug logic — the main model, N per-topic worker jobs, and the validator all
 need to agree on the same slug for the same string, or folder names, topic:
 frontmatter fields, and citation links silently drift apart.
 
