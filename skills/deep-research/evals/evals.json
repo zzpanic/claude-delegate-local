@@ -1,0 +1,23 @@
+{
+  "skill_name": "deep-research",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Can you research how prompt caching actually works across Anthropic, OpenAI, and Google's APIs, and write up a comparison of the cost and latency tradeoffs? I'm trying to decide whether it's worth restructuring our prompts around it.",
+      "expected_output": "A research/ folder with PLAN.md decomposing into a modest number of topics (roughly: Anthropic prompt caching mechanics, OpenAI prompt caching mechanics, Google/Gemini prompt caching mechanics, and a cost/latency comparison angle), a confirmation exchange with the user before searching, per-topic source files with valid frontmatter and real fetched URLs, topic summary.md files citing those sources, and a final REPORT.md that answers the cost/latency comparison question with citations traceable down to real pages.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "I need a report on the current state of small on-device LLMs (things like Phi, Gemma, small Llama variants) — what's actually usable for offline mobile apps right now in terms of size, performance, and licensing? Write it up for me.",
+      "expected_output": "A research/ folder decomposing the question into topics such as notable small-model families, hardware/runtime constraints for mobile, benchmark/performance comparisons, and licensing considerations. Confirms scope with the user first. Produces cited per-topic summaries and a final REPORT.md that gives a practical, honest answer about what's usable today, flagging any topic where information was thin rather than papering over it.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Can you look into whether it makes sense to refinance from a 30-year mortgage to a 15-year one in the current rate environment, and write it up? I want to understand the actual tradeoffs, not just a generic explainer.",
+      "expected_output": "A research/ folder decomposing into topics like current mortgage rate environment, monthly payment/total interest math, opportunity cost vs. investing the difference, and risk factors (job loss, moving, etc.). Confirms topic scope with the user before researching. Final REPORT.md gives a grounded, cited answer to the actual tradeoff question rather than a generic mortgage explainer, with every claim traceable to a real cited source.",
+      "files": []
+    }
+  ]
+}

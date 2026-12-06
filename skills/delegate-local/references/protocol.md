@@ -1,0 +1,187 @@
+# delegate-local: protocol and gotchas
+
+Everything here was established by running the thing, not by reading docs. Where a claim is
+counter-intuitive the evidence is noted.
+
+## Job directory layout
+
+Root is `$HOME\.claude-delegate\` — deliberately **not** under `~\.claude\`.
+
+```
+.claude-delegate\
+  config.json                    endpoint, auth token, tiers, per-model effort profiles, maxConcurrent, timeouts
+  .gpu.lock.1 .. .gpu.lock.N     one per running job (N = maxConcurrent): "pid=<n> started=<iso>"
+  jobs\<yyyyMMdd-HHmmss>-<slug>\
+    TASK.md                      the brief (input)
+    settings.json                generated per job: deny rules for every read-only context dir
+    run.json                     resolved model, endpoint, paths, git head, timeout, reasoning
+    out\                         worker's cwd; RESULT.md plus any artifacts
+    diff.stat / diff.patch       Project mode only
+    changed.txt                  Project mode only: git status --porcelain
+    stream.jsonl                 full stream-json transcript
+    result.json                  final result line: turns, usage, permission_denials
+    stderr.log                   only written when non-empty
+    STATUS                       PREPARING | RUNNING | DONE | FAILED | TIMEOUT | DIRTY_TREE
+```
+
+## Gotchas
+
+### Never put the job root under `~\.claude\`
+
+Claude Code treats that tree as a sensitive path and denies Write/Edit inside it. The first build
+had jobs at `~\.claude\delegate\` and every job failed with *"the Edit tool flagged the target
+directory as a sensitive file path"* — the worker could never write `RESULT.md`. Moving the root to
+`~\.claude-delegate\` fixed it outright.
+
+### Never pass `--bare`
+
+`--bare` looks ideal (skips hooks, LSP, plugin sync, auto-memory, CLAUDE.md discovery, keychain
+reads) but it **collapses the toolset to `Edit` and `Read` only**. Measured directly:
+
+```
+WITH --bare    => Edit, Read
+WITHOUT --bare => CronCreate, CronDelete, ..., Edit, Glob, Grep, ..., Read, Write, Workflow
+```
+
+With no `Write`, the worker cannot create `RESULT.md` and burns the whole timeout looping. It is
+survivable only because Claude Code's `Edit` creates a file when `old_string` is empty — early jobs
+"passed" purely by stumbling onto that. The env vars in the script (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`,
+`CLAUDE_CODE_DISABLE_BUNDLED_SKILLS`, `CLAUDE_CODE_DISABLE_WORKFLOWS`, …) reproduce what `--bare`
+was wanted for, without the tool loss.
+
+The long `--disallowed-tools` list is not paranoia: denying a bare tool name **removes it from the
+model's context entirely**, so it is also the main lever for keeping the prompt small. Verified
+tool list reaching the worker: `Edit, Glob, Grep, Read, Write`.
+
+### The GPU lock must check liveness, not age
+
+A killed job leaves its lock file behind. An age-only staleness test then blocks every later job for
+the full TTL. Observed: a job sat waiting 8+ minutes on a lock held by a process that no longer
+existed. `Test-LockStale` now reads `pid=` out of the lock and reclaims it when that process is gone.
+
+### The lock is a counting lock (2026-12-05)
+
+Since the qwen4 upgrade the reference server runs 3 parallel sessions, so the single `.gpu.lock` became
+slots `.gpu.lock.1` .. `.gpu.lock.N`, `N = maxConcurrent` in `config.json` (read live per job).
+A job claims the first free slot (atomic `CreateNew`, same liveness test per slot) and releases
+only its own. While every slot is taken the job's `STATUS` is `QUEUED`; it turns `RUNNING` (and
+the stopwatch starts) only once a slot is held. Measured on the reference server: three concurrent generations
+7.4 s wall vs 5.3 s for one; three real jobs ran side by side, all `DONE`; a fourth waited
+`QUEUED` until a slot freed, then completed.
+
+A queued job waits at most `lockWaitSec` (config.json, read live; 7200 since 2026-12-05 —
+the old hard-coded 600 would fail a backlog behind ~10-minute jobs).
+
+### A brief must not reach the CLI starting with `-`
+
+The brief goes to the worker as `claude -p <text>`; text starting with `-` is parsed as an
+option. Three jobs failed at once on 2026-12-05 because their briefs began with YAML frontmatter
+(`error: unknown option '---...`). The script now drops a leading frontmatter block and prefixes
+any prompt that still starts with `-`, for both new jobs and steers. Also: launch a background
+steer with `-EncodedCommand` (or a prompt file), never `Start-Process -ArgumentList` with a
+multi-line prompt — it is split on spaces and the steer silently never starts. Pass `-SteerJob`
+the job's FULL path: a bare job name is resolved against the caller's cwd, and from a hidden
+background process the failure is invisible (2026-12-05: the steer never ran, `TASK.md` showed no
+`## Correction`; that missing section is the quick check).
+
+### A worker can spend its whole turn thinking
+
+A large build brief (several modules + tests) made qwen4 at effort `high` emit ~28k output tokens
+of planning in a turn that wrote nothing, then a nudge turn that wrote nothing either
+(`num_turns: 2`, FAILED, 2026-12-05 run-capture job). Steering the same session with "one Write
+call per file, keep thinking short, start with file 1 now" recovers it. Better: a brief that
+names its files in a numbered write order from the start.
+
+### There is no `--max-turns` in CLI 2.1.220
+
+Wall clock (`-TimeoutSec`) is the only runaway guard. A stuck worker will burn the whole budget.
+
+### Set the real context window
+
+Claude Code assumes a 200k window. `Get-LocalModel.ps1` reads `context_length` from llama-swap's
+`/v1/models` (262144 for both `qwen4-35b-a3b` and `qwen3.8-27b-vllm` on the reference server) and the script passes it as
+`CLAUDE_CODE_MAX_CONTEXT_TOKENS` / `CLAUDE_CODE_AUTO_COMPACT_WINDOW`. `run.json` records it as
+`contextLength`; `null` there means the roster stopped reporting it.
+
+### Cost fields in `result.json` are fiction
+
+`total_cost_usd` is computed at cloud rates against a local model. Ignore it. `num_turns`,
+`permission_denials` and `usage` are real and useful.
+
+## Prompt caching
+
+It works, and `usage` does report it — a plain curl probe with a tiny prompt shows
+`cache_read_input_tokens: 0` and is misleading. Real jobs show 2.5k–11.5k cache reads.
+
+Three settings carry this, in priority order:
+
+1. `CLAUDE_CODE_ATTRIBUTION_HEADER=0` — removes a version + prompt-fingerprint block from the very
+   front of the system prompt. Docs recommend `0` for custom base URLs forwarding to third-party
+   providers.
+2. `--exclude-dynamic-system-prompt-sections` — moves cwd/env/git-status out of the system prompt.
+   Every job has a different cwd, so without this each job rebuilds the prefix from token 0.
+3. `ENABLE_PROMPT_CACHING_1H=1` — token auth otherwise defaults to a 5-minute TTL, shorter than a
+   single local turn.
+
+Note `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_TELEMETRY` and `DISABLE_ERROR_REPORTING`
+are **presence-checked**: any non-empty value *including `0`* turns the behavior ON. They can only
+be disabled by unsetting them. The script scrubs the child env by removing them, never by zeroing.
+
+## Sampling and reasoning
+
+Endpoint: whatever `baseUrl` in `config.json` points at. On the reference setup that is a
+llama-swap box on the LAN. **Reference target model since 2026-12-05:
+`qwen4-35b-a3b`** (Qwen4 35B A3B, 262144 context, 3 parallel slots), default effort `high`.
+`qwen3.8-27b-vllm` stays on the roster and in the tiers only as a fallback.
+
+Claude Code does not send `temperature` / `top_p` / `top_k` over the Anthropic API, so **sampling is
+purely server-side**, set on the server's model entry (e.g. in llama-swap). The Qwen3.8 card's profiles are: thinking temp
+1.0 / top_p 0.95 / top_k 20 / min_p 0 / presence 0; non-thinking 0.7 / 0.8 / 20 / 0 / 1.5.
+
+**Effort is per model** — the `models` profiles in `config.json` (substring-matched against the
+model id) give each model's accepted levels and default; the script validates `-Effort` against
+the resolved model before the job starts, and always sends `--effort`. Probed on the reference server, 2026-12-05:
+
+| Model | Accepts | Rejects | Default here |
+| :-- | :-- | :-- | :-- |
+| `qwen4-35b-a3b` | `low`, `high`, `xhigh` | `medium`, `max` | `high` |
+| `qwen3.8-27b-vllm` | `low`, `medium`, `xhigh` | `high` | `medium` |
+
+History — **Qwen3.8 takes `low`, `medium` and `xhigh`. There is no `high`.** Claude Code sends
+`output_config.effort` and defaults to `high`, which the server rejects on the first request:
+
+```
+API Error: 400 reasoning_effort: 'high' is not a level this model's chat template takes.
+It takes 'low', 'medium' and 'xhigh'; 'none' and 'minimal' turn thinking off
+```
+
+This failed three jobs on 2026-11-23 (`turns=1`, `no RESULT.md even after nudge`). So the script
+**always** passes `--effort`, defaulting to `medium` (`-Effort low|medium|xhigh`, validated).
+Old `run.json` files with no effort, or an empty one, fall back to `$env:DELEGATE_EFFORT` and then
+`medium` on Resume/Steer.
+
+**Thinking off cannot be forced (2026-12-05).** `-Reasoning off` still sets `MAX_THINKING_TOKENS=0`,
+but a logging proxy between the CLI and the server showed the request carries **no `thinking` field at all**
+— with `MAX_THINKING_TOKENS=0`, with `alwaysThinkingEnabled: false` in settings, and with or
+without `--effort` (the CLI sends `output_config.effort: high` even when the flag is omitted). The
+server's template default, thinking on, applies, and a "thinking off" job still produced thinking
+blocks. (The 2026-11-25 note that disabled thinking was sent is not reproducible on this CLI.)
+qwen4's template would in any case refuse thinking-disabled together with an effort: `Conflicting
+thinking settings: enable_thinking=false with reasoning_effort=low`. So `-Reasoning off` now maps
+to the profile's `reasoningOffEffort` (`low`) with a warning — the lightest thinking, not none.
+
+## Write containment
+
+Two layers, and the second is the one that actually holds:
+
+1. Per-job `settings.json` denies `Write`/`Edit` on every `--add-dir` path not in `-WritePaths`.
+   Deny beats allow in Claude Code.
+2. **No `Bash`.** Without a shell there is no way around layer 1.
+
+Verified: a brief that explicitly and repeatedly ordered the worker to modify a file in a read-only
+context dir got `File is in a directory that is denied by your permission settings` on every attempt,
+and the target file's hash and line count were unchanged afterwards. The worker tried roughly a
+dozen times, including trying to reach for a shell, and never got through.
+
+For `Project` mode the clean-tree requirement is the real safety net — permission rules constrain a
+cooperative agent, `git checkout .` handles an uncooperative one.

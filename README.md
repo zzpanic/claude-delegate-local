@@ -1,0 +1,161 @@
+# Claude Delegate Local
+
+Claude Code skills that let your cloud Claude session **hand bulk, low-judgement work to a local
+model**. The local model runs inside its own isolated Claude Code harness, with real tools
+(Read, Glob, Grep, Write, Edit). Briefs and results move as files on disk.
+
+- **`delegate-local`**: the core skill. It ranks and picks a local model, runs a sandboxed
+  `claude -p` worker against it, grades the outcome, and hands back a single file to read (or a
+  git diff to review).
+- **`deep-research`**: a multi-topic web-research workflow built on delegate-local. Local workers
+  search, **score** and file every source with YAML frontmatter. A deterministic validator gates
+  the result, and the cloud model writes a cited report from the topic summaries only.
+
+**Why:** reading a 40 MB log or rewriting 60 files costs a lot of cloud tokens and little judgement.
+A local 30B-class model with a real agent loop does it for free, in wall-clock time. The cloud model
+keeps the work it is good at: planning, judging, and checking a short result.
+
+```
+cloud Claude ──brief.md──▶ Invoke-LocalDelegate.ps1 ──▶ claude -p (local model, sandboxed)
+     ▲                                                        │
+     └──────────── STATUS + out/RESULT.md (or diff.stat) ◀────┘
+```
+
+## Contents
+
+| Path | What |
+| :-- | :-- |
+| [`skills/delegate-local/`](skills/delegate-local/) | The skill: `SKILL.md`, scripts, brief template, worker system prompt, [protocol & gotchas](skills/delegate-local/references/protocol.md) |
+| [`skills/deep-research/`](skills/deep-research/) | Research workflow: `SKILL.md`, scoring rubric, frontmatter schema, validator |
+| [`docs/ranking-and-grading.md`](docs/ranking-and-grading.md) | **How model ranking, job grading, and source scoring work** |
+| [`docs/architecture.md`](docs/architecture.md) | Isolation layers, job directory, concurrency, prompt caching |
+| [`docs/configuration.md`](docs/configuration.md) | Every `config.json` key, and how to add your model |
+| [`config/config.example.json`](config/config.example.json) | Config template |
+| [`examples/`](examples/) | Example briefs, invocation cheat sheet, an example research tree |
+| [`tests/`](tests/) | Validator tests (Python) and model-ranking tests against a mock server (PowerShell) |
+| [`install.ps1`](install.ps1) | Installer |
+
+## Requirements
+
+- **Claude Code CLI** (`claude`) on PATH. The worker is a second `claude -p` process.
+- **PowerShell 7+** (`pwsh`). Developed on Windows; the scripts use cross-platform .NET APIs but
+  have only been exercised on Windows.
+- **git**, for Project write mode.
+- **A local inference server that speaks the native Anthropic `/v1/messages` API**, serving a
+  model with tool calling. Verified: llama-swap (basic `/v1/models` roster) and LM Studio (rich
+  `/api/v0/models` roster). Reference setup: Qwen4-35B-A3B on llama-swap, 262k context,
+  3 parallel slots.
+- **Python 3**, for deep-research's scripts (stdlib only; PyYAML is used for an extra check if
+  installed).
+- **Optional:** a Brave Search MCP server over HTTP, for deep-research (`-BraveSearch`).
+
+## Install
+
+```powershell
+git clone <this repo> Claude-Delegate-Local
+cd Claude-Delegate-Local
+pwsh ./install.ps1                         # both skills; or: -Skills delegate-local
+```
+
+This copies the skills to `~/.claude/skills/` and creates `~/.claude-delegate/config.json`. An
+existing config is never overwritten. An existing skill folder is skipped unless you pass `-Force`,
+which renames it to a `.bak-<timestamp>` backup first.
+
+Then edit `~/.claude-delegate/config.json`:
+
+```jsonc
+{
+  "baseUrl": "http://<your-server>:<port>",
+  "maxConcurrent": 3,                           // = your server's parallel slots
+  "tiers":  { "default": ["<your-model-id>"] },  // ranked substring preferences
+  "models": { "<your-model>": { "efforts": ["low","medium","high"], "defaultEffort": "medium" } },
+  "braveSearchUrl": "http://<mcp-host>:<port>/mcp"   // deep-research only
+}
+```
+
+Details are in [docs/configuration.md](docs/configuration.md). Never place the config or job root
+under `~/.claude/`: Claude Code blocks writes there, and every job would fail.
+
+### Verify the install
+
+```powershell
+# Model ranking resolves against your live server:
+pwsh ~/.claude/skills/delegate-local/scripts/Get-LocalModel.ps1 -Tier default
+
+# End-to-end smoke job:
+$D = "$HOME/.claude/skills/delegate-local/scripts/Invoke-LocalDelegate.ps1"
+$j = & $D -Name smoke -Task "Write RESULT.md containing exactly the line: hello from the local model"
+$j.Status                                   # DONE
+Get-Content $j.ResultPath
+```
+
+## Using it
+
+Usually you don't call it yourself. The skill is `user-invocable: false`, so Claude reaches for it
+on its own when a task is large and mechanical, or when you say "delegate this" or "run this
+locally". Claude then:
+
+1. writes a brief from [`assets/TASK.template.md`](skills/delegate-local/assets/TASK.template.md).
+   Inputs are absolute paths, never pasted content, and the **Output contract** is precise enough
+   that compliance is yes/no;
+2. runs `Invoke-LocalDelegate.ps1`, with several `-Async` jobs in parallel for independent work;
+3. reads `STATUS`, then **only** `out/RESULT.md`, or `diff.stat` in Project mode.
+
+| The answer is… | Write scope | You read |
+| :-- | :-- | :-- |
+| something to **read** (summary, findings table) | `Job` (default) | `out/RESULT.md` |
+| a **change to files** to verify | `-WriteScope Project -WritePaths <dirs>` (clean git tree required) | `diff.stat` + manifest |
+
+The full flag reference is in [`SKILL.md`](skills/delegate-local/SKILL.md), and copy-paste
+invocations are in [`examples/run-examples.ps1`](examples/run-examples.ps1).
+
+## Ranking and grading, in brief
+
+Full explanation, with diagrams and a worked example: **[docs/ranking-and-grading.md](docs/ranking-and-grading.md)**.
+
+1. **Model ranking** (`Get-LocalModel.ps1`). Only roster models with tool calling are candidates.
+   A tier is an ordered list of id substrings: the first preference with any match wins, and
+   within it an already-loaded model beats a cold one. The effort level is then validated against
+   that model's profile *before* launch, so a bad level is not a 400 on the first request.
+2. **Job grading** (`Invoke-LocalDelegate.ps1`). `TIMEOUT` if the wall clock ran out, `FAILED` if
+   the exit code was non-zero or there is no `RESULT.md`, otherwise `DONE`. A worker that exits
+   cleanly but forgets its deliverable is **nudged** once in the same warm session. Every
+   non-clean outcome (`FAILED`, `TIMEOUT`, `DIRTY_TREE`, `NUDGED`) gets a line in
+   `~/.claude-delegate/failures.log` with turns and permission denials, so a bad brief shows up as
+   a pattern.
+3. **Source grading** (deep-research). The worker scores every page it reads:
+   `relevance_score` (0–1, against *this topic*), `answers_topic` (full/partial/none) and
+   `corroboration_score` (agreeing sources ÷ other sources). A page is filed only if relevance is
+   ≥ 0.5 or it answers the topic. Search stops when coverage is reached, or at 4 rounds. Topic
+   `status` and report `confidence` roll up from those scores, and `validate_frontmatter.py`
+   enforces that all of it is present, well-typed and link-traceable before anything is called
+   done.
+
+## Tests
+
+```powershell
+python -m unittest discover -s tests -v             # grading gate: 13 cases
+pwsh -NoProfile -File tests/Test-ModelRanking.ps1   # model ranking vs a mock /v1/models + script parse check
+```
+
+Neither needs a model or network access.
+
+## Hard-won gotchas
+
+Each of these cost real debugging time. Details are in
+[protocol.md](skills/delegate-local/references/protocol.md).
+
+- Job directories under `~/.claude/` are write-denied, so the worker can never deliver.
+- `--bare` silently reduces the toolset to Edit + Read. Never use it.
+- Some chat templates reject the CLI's default effort (`high`), so effort is always sent and
+  validated per model.
+- `-Reasoning off` cannot actually disable thinking on non-Anthropic model ids through the CLI.
+  It maps to the lightest effort level instead.
+- A brief starting with `-` (e.g. YAML frontmatter `---`) is parsed as a CLI option. The script
+  strips leading frontmatter.
+- `total_cost_usd` in `result.json` is computed at cloud prices. Ignore it.
+- There is no `--max-turns`. `-TimeoutSec` is the only runaway guard.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

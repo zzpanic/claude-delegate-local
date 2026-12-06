@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+# Real configs and job output live in ~/.claude-delegate, never in the repo.
+config.json
+jobs/
+*.log
+.DS_Store
+Thumbs.db
