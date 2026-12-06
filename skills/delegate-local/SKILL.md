@@ -17,6 +17,26 @@ hand it a brief on disk and read its answer from disk.
 reference setup). Independent jobs should be launched together with `-Async`; any extra job
 waits `QUEUED` for a free slot.
 
+## Standing directive: fix the rule, not just the job
+
+**This skill is self-improving — fix the architecture, not just the instance.** When the user
+flags a bad result, a misread brief, a wrong default, a grading call they disagree with, or any
+case these instructions did not anticipate, the job is not done when that one output is fixed. It
+is done when **this skill is updated so the same class of problem is handled by default next
+time**: `SKILL.md`, `assets/TASK.template.md`, `assets/SYSTEM.md`, `references/protocol.md`,
+`references/grading.md`, a script, or `~/.claude-delegate/config.json`, whichever one let it
+happen. Treat every correction as a bug report against the skill:
+
+1. Fix the instance (re-run, steer, or repair the output).
+2. Fix the rule that allowed it, in the same session. If a rule is wrong or missing, change it
+   here; never work around it silently.
+3. Record it: a `source: "judge"` corpus row for the job (see `references/grading.md`), and a
+   dated line in `references/protocol.md` if it is a new gotcha.
+4. If the skill directory is under version control, commit the instance fix and the rule fix
+   together.
+
+This is a standing directive, not an optional nicety.
+
 ## When this pays off, and when it does not
 
 **Delegate:** long logs and documents to summarize or triage, first-pass extraction across many

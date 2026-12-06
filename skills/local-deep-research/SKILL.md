@@ -17,6 +17,19 @@ description: >-
 
 # Deep Research
 
+## Standing directive: fix the rule, not just the report
+
+**This workflow is self-improving — fix the architecture, not just the instance.** When the user
+flags a misfiled source, a wrong score, a topic split that missed the point, a frontmatter field
+that does not query the way they need, or anything these rules did not anticipate, the job is not
+done when that one item is fixed. It is done when **this skill (and the affected template,
+schema or validator) is updated so the same class of problem is handled by default next time**.
+Treat every correction as a bug report: patch the instance *and* the rule in the same session
+(`SKILL.md`, `assets/`, `references/frontmatter-schema.md`, `references/depth-heuristic.md`, or
+`scripts/validate_frontmatter.py` with a test), and commit both if the skill is under version
+control. If a rule is wrong or missing, change it here; do not work around it silently. This is
+a standing directive, not an optional nicety.
+
 ## What this produces
 
 A folder on disk, not a chat answer:

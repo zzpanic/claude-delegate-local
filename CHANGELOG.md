@@ -11,6 +11,8 @@ Dates are when a behavior was established on the reference setup. Evidence for e
   `~/.claude/skills/deep-research` copy of this skill by hand.
 - Text is model-neutral (`references/local-delegation.md`, `assets/topic-task.template.md`).
 - Lint pass (ruff) on all Python scripts.
+- Both skills carry a standing directive: every user correction is a bug report against the
+  skill, so fix the instance *and* the rule that allowed it, in the same session, and commit both.
 
 ## 1.1.0 — 2026-12-06 (model grading)
 
