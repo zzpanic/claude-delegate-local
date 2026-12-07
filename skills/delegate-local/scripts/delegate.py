@@ -87,8 +87,9 @@ def now_iso() -> str:
 
 
 def write_text(path: Path, text: str, newline: bool = True) -> None:
-    path.write_text(text + ("\n" if newline and not text.endswith("\n") else ""), encoding="utf-8",
-                    newline="")
+    # open() rather than Path.write_text(newline=...), which needs Python 3.10.
+    with path.open("w", encoding="utf-8", newline="") as f:
+        f.write(text + ("\n" if newline and not text.endswith("\n") else ""))
 
 
 def read_text(path: Path) -> str:
