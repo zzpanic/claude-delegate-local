@@ -57,7 +57,7 @@ classes.
 | :-- | :-- | :-- | :-- |
 | `C1-result-written` | `RESULT.md` written without a nudge. Nudged = drift L; never written = breach M; killed by the timeout first = n/a (T1 carries it) | contract | auto |
 | `C2-contract-headings` | Every heading the Output contract names appears in `RESULT.md`, in order. Missing = drift M; out of order = drift L | contract | auto |
-| `C3-item-coverage` | All N items the brief counted are covered, or explicitly listed as not done | contract | judge |
+| `C3-item-coverage` | Every numbered deliverable (`D1.`, `D2.` under `## Deliverables`) has a line in `RESULT.md`'s `## Coverage` block. No block, or any id silently absent = drift M; `partial`/`skipped` without a reason = drift L; not-done *with* a reason = kept. Judge rows for a `done` that was not really done | contract | auto + judge |
 | `C4-manifest-not-copy` | Project mode: `RESULT.md` is a manifest, not pasted file contents | contract | judge |
 | `T1-wall-clock` | Finished within `-TimeoutSec`. TIMEOUT = breach M | capability | auto |
 | `T2-thinking-without-action` | Spent a turn (or the whole budget) planning without writing | capability | judge |
@@ -143,6 +143,59 @@ leaves `tiers.long` alone, because context length is not in the evidence. It wri
 Speed is BetterBench's prose and reasoning categories only. Those are the ones that reflect
 delegate work; the default weighted combined score over-weights code.
 
+## The rung ladder: what each model has proven it can do
+
+The grade table says how *well-behaved* a model is overall. It does not say whether a model can
+take *this kind* of task. The ladder does, by tagging every job with the shape of its work:
+
+| Rung | Shape | Archetype |
+| :-- | :-- | :-- |
+| **L0** | retrieve | "find every call site of X, cite `path:line`" |
+| **L1** | summarise a bounded set | "read these 9 files, list what each does" |
+| **L2** | compare two sources, report differences | a docs-vs-code discrepancy audit |
+| **L3** | follow a written spec to a mechanical change | apply a described patch across N files |
+| **L4** | design within stated constraints | choose the hook, design the config surface |
+| **L5** | judge, then act on the judgement | decide whether the premise holds and proceed |
+
+Rungs go by **shape, not size**. L0–L2 results can be spot-checked in one command; L3+ cost real
+context to verify, which is why the boundary is worth calibrating instead of guessing.
+
+Put `Rung: L2` near the top of the brief (the template has the line). `grade_job.py` copies it onto
+every row. Then:
+
+```powershell
+python -I "$G\corpus.py" ladder
+```
+
+prints model × effort × rung. A job **passes** its cell when none of its graded rows is a breach or
+an M/H drift (L drift is hygiene). In each cell:
+
+- `n/m`: jobs passed / jobs graded. **`EST`** = 3 passes, no fail: route there freely.
+  **`CLOSED`** = 2 fails: stop paying to re-test it.
+- `^`: no jobs of its own, but a lower effort of the same model passed this rung. Effort is a
+  per-request setting on one loaded model, so a higher effort is assumed to clear it too. Do not
+  spend a job proving that.
+- `-`: unprobed. **Not evidence of anything.** Say "unprobed", or probe it.
+
+**Walking a model up.** Do not guess a ceiling; walk up to it:
+
+1. Start one rung **below** where you expect the model to fail, scoped so success is likely.
+2. On a pass, step up one rung next time.
+3. On a fail, retry the same rung once at the next effort up. If that passes, the ceiling was
+   **effort**; if the top effort fails too, it is the **model** (or quant), and only that justifies
+   changing tier.
+4. Scope real work at or below the cell's established rung, never the hoped-for one. A job that
+   half-succeeds costs more cloud context to untangle than doing it yourself. When in doubt, split
+   the job and drop a rung.
+
+**Rigour is a separate axis from capability.** A capability failure is a false claim, catchable by
+re-deriving it. A rigour failure is items 4 and 5 of a 5-item brief silently missing, and the
+report of a partial job reads exactly like the report of a complete one. `C3` counts it
+mechanically. Working hypothesis, not yet measured here: effort governs rigour more than capability,
+so **route multi-deliverable briefs to a higher effort regardless of rung**, or split them.
+
+For hard L4/L5 jobs, add a second, independent check: [critique.md](critique.md).
+
 ## What the earlier corpus taught
 
 These are drift mechanisms observed in graded local-agent sessions. Each one is turned into
@@ -163,3 +216,37 @@ something a delegate brief or the harness can do about it:
 
 One review is anecdote; trends come from the corpus over many jobs. Re-run `corpus.py grades`
 before changing tier order, and after a model, quant or engine upgrade.
+
+## What the opencode delegation ledger taught
+
+A second, independent ledger (headless `opencode run` delegations to qwen3.8-27b, 2026-09 to
+2026-12) reached the same conclusion from the other side: **these models do what the brief
+licenses and very little that it does not.** They are literal, not unwilling. Ambiguity is
+resolved narrowly, and anything implied rather than asked for is at risk. So the leverage is in
+specifying the *shape of the answer*, not in urging effort. When a job comes back thin, ask first
+"did the brief make this failure possible?", not "is this model too weak?". A brief fix applies
+to every model at once; a grade describes one.
+
+| Observed failure | The brief defect behind it | Standing fix |
+| :-- | :-- | :-- |
+| Excellent tool delivered, required report absent | Deliverables were in prose, so "the tool" read as the deliverable and the report as commentary | Numbered `## Deliverables` plus a `## Coverage` block (`C3`, auto-graded) |
+| All findings answered, but a conditional instruction skipped while editing the exact row it applied to | The condition sat in a different section from the row it governed | Put a constraint where it will be acted on; repeat it if it applies twice |
+| GPU idle for 30 minutes | The brief said "sample twice, at least 30 minutes apart"; a job holds its slot for its whole life | Never make a job wait on wall-clock time; pre-collect the data and hand it over as a file |
+| Contradictory brief (fix findings that live in a file it was told not to touch) | Two constraints written separately, never read together | Read the brief back as the worker will before sending it |
+| A load-bearing claim with no citation | The brief asked for findings, not evidence | "Cite, do not assert": a claim without `path:line` is a question, not a finding (in `SYSTEM.md`) |
+| Jobs would have "succeeded" on a wrong premise | No permission to reject the question | "A wrong premise is a success": say so and stop (in the template and `SYSTEM.md`) |
+| Killed by the timeout at the final commit step, with all the work done | A four-phase job sent as one run; the clock decided where it stopped | Size a job to the timeout, not to the topic. One landing point per job; do the cheap irreversible step (writing the file) early enough to survive |
+| The cloud model hand-built tooling that was itself delegable | Treated "setting up my own harness" as not delegable | Tooling work is delegable work: bounded question, material on disk, written list of what must not break |
+
+Two things suspected **not** to work, untested here: telling a worker to "be thorough" (nothing
+checkable), and lengthening a brief to cover more ground (if the later items are the ones dropped,
+that argues for splitting, not compressing). Test either by re-running a graded multi-deliverable
+brief with one variable changed and comparing `C3`, not content.
+
+**Pre-register before reading.** For any job whose result you will act on, decide *before*
+opening `RESULT.md` which one claim you will re-verify yourself no matter what it says: the claim
+the whole task rests on. The characteristic L4/L5 failure is not fabrication (citations come back
+real, the reasoning reads well) but **collapsing a distinction the task depends on**, such as
+reporting that two code paths behave the same when the task exists because they differ. That is
+invisible in a well-formatted report and costs two greps to catch, but only if you decided in
+advance to look. Grade judge rows against the criteria you wrote down, not ones formed after reading.

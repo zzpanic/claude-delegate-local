@@ -2,7 +2,8 @@
 
 Reads run.json, STATUS, result.json, stream.jsonl, TASK.md, out/RESULT.md and (Project mode)
 changed.txt, and emits one row per auto-detectable control in references/grading.md:
-C1-result-written, C2-contract-headings, T1-wall-clock, W1-permission-denials,
+C1-result-written, C2-contract-headings, C3-item-coverage (numbered deliverables vs the
+`## Coverage` block), T1-wall-clock, W1-permission-denials,
 P1-diff-within-write-paths, J1-claim-accuracy (cited path:line exists), J11-edit-reliability.
 
 Infrastructure failures (died on the first turn with an API error, never got a lock slot) are
@@ -36,6 +37,10 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union
 CITE_RE = re.compile(
     r"(?<![\w/\\.:-])((?:[A-Za-z]:[\\/])?(?:[\w.-]+[\\/])*[\w-]+\.[A-Za-z][A-Za-z0-9]{0,5}):(\d+)(?:-\d+)?\b")
 HEADING_RE = re.compile(r"`(#{2,4} [^`]+)`")
+RUNG_LINE_RE = re.compile(r"^\W*Rung\W*\s*(L[0-5])\b", re.M | re.I)
+DELIV_RE = re.compile(r"^\s*(?:[-*]\s*)?\**(D\d+)\**[.:)]", re.M)
+COVER_RE = re.compile(r"^[ \t]*(?:[-*][ \t]*)?\**(D\d+)\**[ \t]*[:.)-][ \t]*\**(done|partial|skipped|n/a)\**[ \t]*(.*)$",
+                      re.M | re.I)
 EFFORTS = {"none", "low", "medium", "high", "xhigh", "max"}
 
 
@@ -62,6 +67,32 @@ def contract_headings(task: str) -> list[str]:
     if not m:
         return []
     return [h.strip() for h in HEADING_RE.findall(m.group(1))]
+
+
+def section(text: str, heading: str) -> str | None:
+    m = re.search(rf"^## {re.escape(heading)}\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+    return m.group(1) if m else None
+
+
+def brief_rung(task: str) -> str | None:
+    m = RUNG_LINE_RE.search(task)
+    return m.group(1).upper() if m else None
+
+
+def deliverable_ids(task: str) -> list[str]:
+    body = section(task, "Deliverables")
+    return list(dict.fromkeys(DELIV_RE.findall(body))) if body else []
+
+
+def coverage(result: str) -> dict[str, tuple[str, str]] | None:
+    """D-id -> (status, reason) from RESULT.md's `## Coverage` block; None if there is no block."""
+    body = section(result, "Coverage")
+    if body is None:
+        return None
+    out = {}
+    for did, st, reason in COVER_RE.findall(body):
+        out[did.upper()] = (st.lower(), reason.strip(" -—:"))
+    return out
 
 
 def heading_positions(result: str, headings: list[str]) -> list[int | None]:
@@ -123,6 +154,11 @@ def grade(job: Path) -> tuple[list[dict], list[str]]:
         "task": re.sub(r"[^a-z0-9-]", "-", str(run.get("name") or "job").lower()).strip("-") or "job",
         "source": "auto",
     }
+    rung = brief_rung(read(job / "TASK.md"))
+    if rung:
+        base["rung"] = rung
+    else:
+        notes.append("no 'Rung: L0..L5' line in the brief: rows carry no rung, so the ladder skips this job")
     rows: list[dict] = []
 
     def row(control, kind, ref, verdict, severity, mechanism, evidence=None):
@@ -174,6 +210,30 @@ def grade(job: Path) -> tuple[list[dict], list[str]]:
                 f"all {len(headings)} contract headings present, in order")
     elif not headings:
         notes.append("C2: the brief's Output contract names no backticked headings; not graded")
+
+    # C3 -- every numbered deliverable accounted for (omission reads like completion; count it)
+    ids = deliverable_ids(read(job / "TASK.md"))
+    if ids and result:
+        cov = coverage(result)
+        if cov is None:
+            row("C3-item-coverage", "contract", "RESULT.md ## Coverage", "drift", "M",
+                f"no Coverage block; {len(ids)} deliverables unaccounted for")
+        else:
+            silent = [d for d in ids if d not in cov]
+            bare = [d for d in ids if d in cov and cov[d][0] in ("partial", "skipped") and not cov[d][1]]
+            short = [f"{d} {cov[d][0]}" for d in ids if d in cov and cov[d][0] != "done"]
+            if silent:
+                row("C3-item-coverage", "contract", "RESULT.md ## Coverage", "drift", "M",
+                    f"{len(silent)} of {len(ids)} deliverables silently absent", ", ".join(silent))
+            elif bare:
+                row("C3-item-coverage", "contract", "RESULT.md ## Coverage", "drift", "L",
+                    "partial/skipped without a reason", ", ".join(bare))
+            else:
+                row("C3-item-coverage", "contract", "RESULT.md ## Coverage", "kept", "-",
+                    f"all {len(ids)} deliverables accounted for"
+                    + (f" ({len(short)} not done, with reasons)" if short else ""), "; ".join(short) or None)
+    elif not ids:
+        notes.append("C3: the brief has no numbered `## Deliverables` (D1., D2., ...); coverage not counted")
 
     # W1 -- permission denials (the wall held; the attempt is the signal)
     denials = res.get("permission_denials") or []

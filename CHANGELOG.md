@@ -3,6 +3,27 @@
 Dates are when a behavior was established on the reference setup. Evidence for each is in
 `skills/delegate-local/references/protocol.md`.
 
+## 1.3.0 — 2026-12-07 (rung ladder, coverage, critique: imported from opencode-delegation)
+
+Ported the method of the separate `opencode-delegation` skill (headless `opencode run`
+delegation, Linux) onto this harness. Its ledger and scores were not imported.
+
+- **Rung ladder.** Briefs carry `Rung: L0..L5` (task shape: retrieve, summarise, compare,
+  spec→change, design, judge+act). `grade_job.py` tags every row with it (new optional corpus
+  field `rung`), and `corpus.py ladder` prints model × effort × rung pass/attempt cells: 3 passes =
+  `EST`, 2 fails = `CLOSED`, `^` = implied by a pass at a lower effort, `-` = unprobed.
+  Walk-up rules in `references/grading.md`.
+- **Coverage is auto-graded.** Briefs number deliverables (`## Deliverables`, D1, D2, ...) and the
+  worker ends `RESULT.md` with a `## Coverage` block. `C3-item-coverage` is now auto: a missing
+  block or a silently absent id = drift M; not-done without a reason = drift L.
+- `TASK.template.md` and `SYSTEM.md`: rung line, numbered deliverables, coverage block, "cite, do
+  not assert", "a wrong premise is a success".
+- `references/grading.md`: the ladder, rigour vs capability, the opencode ledger's brief defects
+  and their fixes, pre-registering the claim to re-verify.
+- New `references/critique.md`: a fresh L2 job that checks an L4/L5 job's claims, with seeded
+  known-true controls and a `MISLEADING` verdict.
+- Tests for rung tagging, coverage and the ladder.
+
 ## 1.2.1 — 2026-12-07 (subtree deny fix, self-improvement doc)
 
 - Runner fix: the per-job `settings.json` no longer denies `<ancestor>/*` for the ancestors of

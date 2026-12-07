@@ -55,7 +55,14 @@ what the two write scopes below exist to prevent.
 1. **Write the brief.** Copy `assets/TASK.template.md` and fill it in. The `## Output contract`
    section is the important one: state exactly what `RESULT.md` must contain, specifically enough
    that compliance is a yes/no question. List inputs as **absolute paths** — never paste file
-   contents into the brief, the worker reads them in place.
+   contents into the brief, the worker reads them in place. Also fill in:
+   - **`Rung:`** the task's shape, L0 retrieve to L5 judge+act. Check `corpus.py ladder` first: route to a
+     model/effort whose cell is `EST` at that rung, and treat `-` (unprobed) as unknown, not as fine.
+     If no cell has cleared the rung, split the job or drop a rung.
+   - **`## Deliverables`** numbered D1, D2, ... Every ask goes here, not in prose. The worker
+     answers with a `## Coverage` block, and the grader counts silent omissions.
+   - Before sending, **read the brief back as the worker will**: contradictions and asks hidden in
+     prose are invisible from the writing side.
 
 2. **Run it.**
 
@@ -65,14 +72,19 @@ what the two write scopes below exist to prevent.
    ```
 
 3. **Read `out\RESULT.md`** from the returned job directory. Nothing else needs reading unless
-   something went wrong.
+   something went wrong. **Before opening it**, if you will act on the result, write down the one
+   load-bearing claim you will re-verify yourself whatever it says. For L4/L5 jobs, consider a
+   critique pass instead of reading it all: [references/critique.md](references/critique.md).
 
 4. **Grade the job.** `python -I "$HOME\.claude\skills\delegate-local\scripts\grade_job.py" <JobDir> --append`
-   records the mechanical controls (result written, contract headings, timeout, permission
-   denials, Project-mode diff scope, cited `path:line` exists, repeated tool errors) in
+   records the mechanical controls (result written, contract headings, deliverable coverage,
+   timeout, permission denials, Project-mode diff scope, cited `path:line` exists, repeated tool
+   errors), tagged with the brief's rung, in
    `~/.claude-delegate/grades/observations.jsonl`. If you judged the result yourself (a wrong
    claim, a skipped item), add `source: "judge"` rows with `corpus.py add`. `corpus.py grades`
-   turns the corpus plus benchmark scores into the per-model grade table that orders the tiers.
+   turns the corpus plus benchmark scores into the per-model grade table that orders the tiers;
+   `corpus.py ladder` shows which rungs each model/effort has passed (3 passes = `EST`, 2 fails =
+   `CLOSED`).
    Rubric, control ids and what earlier grading taught about writing briefs:
    [references/grading.md](references/grading.md).
 

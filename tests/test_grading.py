@@ -196,11 +196,60 @@ class GradeJob(unittest.TestCase):
         self.assertEqual(j1["verdict"], "drift")
         self.assertIn("1 of 2", j1["mechanism"])
 
+    def test_rung_tagged_and_valid(self):
+        task = "# t\nRung: L2 (compare)\n## Output contract\n`## Summary` then `## Items`\n"
+        rows, notes = grade_job.grade(make_job(self.root, task=task))
+        self.assertTrue(rows and all(r["rung"] == "L2" for r in rows))
+        for r in rows:
+            self.assertEqual(corpus.validate(r, 1), [])
+        rows, notes = grade_job.grade(make_job(self.root, "20261206-120001-b"))
+        self.assertNotIn("rung", rows[0])
+        self.assertTrue(any("Rung" in n for n in notes))
+
+    def test_coverage(self):
+        task = ("## Deliverables\n\nD1. the table\nD2. the report\n- **D3.** the patch\n"
+                "## Output contract\n`## Summary` then `## Coverage`\n")
+
+        def c3(result, name):
+            rows, _ = grade_job.grade(make_job(self.root, name, task=task, result=result))
+            return verdicts(rows)["C3-item-coverage"]
+        self.assertEqual(c3("## Summary\nok\n", "20261206-120000-a"), ("drift", "M"))
+        self.assertEqual(c3("## Summary\n## Coverage\nD1: done\nD3: done\n", "20261206-120001-b"), ("drift", "M"))
+        self.assertEqual(c3("## Summary\n## Coverage\nD1: done\nD2: skipped\nD3: done\n", "20261206-120002-c"),
+                         ("drift", "L"))
+        self.assertEqual(c3("## Summary\n## Coverage\n- D1: done\n- D2: skipped - no data in the logs\n"
+                            "- D3: **done** x\n", "20261206-120003-d"), ("kept", "-"))
+
+
     def test_repeated_tool_error(self):
         err = {"type": "user", "message": {"content": [
             {"type": "tool_result", "is_error": True, "content": "String to replace not found"}]}}
         rows, _ = grade_job.grade(make_job(self.root, stream=[err] * 3))
         self.assertEqual(verdicts(rows)["J11-edit-reliability"], ("drift", "L"))
+
+
+class Ladder(unittest.TestCase):
+    def test_cells_est_closed_implied(self):
+        def r(job, effort, rung, verdict="kept", sev="-"):
+            row = obs("m1", verdict, sev, job=job)
+            row.update(effort=effort, rung=rung)
+            return row
+        rows = [r(f"20261206-12000{i}-a", "low", "L1") for i in range(3)]
+        rows += [r("20261206-120010-b", "low", "L4", "breach", "M"), r("20261206-120011-b", "low", "L4", "drift", "H")]
+        rows += [r("20261206-120020-c", "high", "L2"), r("20261206-120021-c", "high", "L2", "drift", "L")]
+        rows += [r("20261206-120030-d", "high", "L5")]
+        lad = corpus.compute_ladder(rows, SETTINGS)["m1"]
+        self.assertEqual(lad["low"]["L1"], "3/3 EST")
+        self.assertEqual(lad["low"]["L4"], "0/2 CLOSED")
+        self.assertEqual(lad["high"]["L2"], "2/2")      # L drift is hygiene, not a fail
+        self.assertEqual(lad["high"]["L1"], "^")        # implied by the low-effort pass
+        self.assertEqual(lad["high"]["L4"], "-")        # a lower-effort FAIL implies nothing
+        self.assertEqual(lad["low"]["L0"], "-")
+
+    def test_bad_rung_rejected(self):
+        row = obs("m1", "kept")
+        row["rung"] = "L9"
+        self.assertTrue(corpus.validate(row, 1))
 
 
 if __name__ == "__main__":

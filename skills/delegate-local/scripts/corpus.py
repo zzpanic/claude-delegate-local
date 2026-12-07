@@ -14,6 +14,7 @@ Usage:
   python -I corpus.py ingest-tooleval LOG [--model ID]
   python -I corpus.py ingest-betterbench RESULTS.json [--model ID]
   python -I corpus.py grades [--json] [--apply CONFIG]
+  python -I corpus.py ladder [--json]              pass/attempt per model x effort x rung
 CORPUS defaults to ~/.claude-delegate/grades/observations.jsonl.
 Exit 0 ok, 1 validation failure (listed), 2 usage error.
 """
@@ -52,7 +53,11 @@ REQUIRED = {
     "source": r"^(auto|judge)$",
     "mechanism": r".+",  # one line: why it held or slipped
 }
-OPTIONAL = {"evidence": (str,), "owner_adjudicated": (bool,), "harness": (str,)}
+OPTIONAL = {"evidence": (str,), "owner_adjudicated": (bool,), "harness": (str,), "rung": (str,)}
+RUNG_RE = r"^L[0-5]$"  # task-shape rung, references/grading.md "The rung ladder"
+EFFORT_ORDER = ["none", "low", "medium", "high", "xhigh", "max"]
+RUNGS = [f"L{i}" for i in range(6)]
+EST_PASSES, CLOSED_FAILS = 3, 2
 MAX_TEXT = 400
 
 PENALTY = {
@@ -76,6 +81,8 @@ def validate(row: dict, n: int) -> list[str]:
     for k, types in OPTIONAL.items():
         if k in row and not isinstance(row[k], types):
             errs.append(f"row {n}: `{k}` has the wrong type")
+    if "rung" in row and isinstance(row["rung"], str) and not re.match(RUNG_RE, row["rung"]):
+        errs.append(f"row {n}: `rung` must be L0..L5 ({row['rung']!r})")
     for k in set(row) - set(REQUIRED) - set(OPTIONAL):
         errs.append(f"row {n}: unknown field `{k}`")
     for k in ("mechanism", "evidence", "ref"):
@@ -260,6 +267,63 @@ def suggested_tiers(grades: list[dict]) -> dict:
     return {"default": [g["model"] for g in usable], "fast": [g["model"] for g in fast]}
 
 
+# --------------------------------------------------------------------------- ladder
+
+def job_outcomes(rows: list[dict], aliases: dict) -> dict:
+    """(model, effort, rung) -> [pass/fail per job]. A job passes when none of its graded rows is a
+    breach or an M/H drift; L drift (hygiene) does not fail it. Rows without a rung are skipped."""
+    jobs: dict = {}
+    for r in rows:
+        if not r.get("rung") or r.get("verdict") == "n/a":
+            continue
+        key = (r["job"], canon(r["model"], aliases), r.get("effort", "unknown"), r["rung"])
+        bad = r["verdict"] == "breach" or (r["verdict"] == "drift" and r["severity"] in ("M", "H"))
+        jobs[key] = jobs.get(key, True) and not bad
+    cells: dict = collections.defaultdict(list)
+    for (_, model, effort, rung), ok in sorted(jobs.items()):
+        cells[(model, effort, rung)].append(ok)
+    return cells
+
+
+def cell_state(results: list[bool]) -> str:
+    p, f = sum(results), len(results) - sum(results)
+    tag = "CLOSED" if f >= CLOSED_FAILS else "EST" if p >= EST_PASSES and f == 0 else ""
+    return f"{p}/{len(results)}" + (f" {tag}" if tag else "")
+
+
+def compute_ladder(rows: list[dict], settings: dict) -> dict:
+    """model -> effort -> rung -> cell text. A rung passed at a lower effort of the same model
+    is implied ('^') at every higher effort that has no evidence of its own."""
+    cells = job_outcomes(rows, settings["aliases"])
+    out: dict = {}
+    for model in sorted({m for m, _, _ in cells}):
+        efforts = sorted({e for m, e, _ in cells if m == model},
+                         key=lambda e: EFFORT_ORDER.index(e) if e in EFFORT_ORDER else 99)
+        out[model] = {}
+        for i, e in enumerate(efforts):
+            out[model][e] = {}
+            for rung in RUNGS:
+                res = cells.get((model, e, rung))
+                if res:
+                    out[model][e][rung] = cell_state(res)
+                elif any(any(cells.get((model, lo, rung)) or []) for lo in efforts[:i]):
+                    out[model][e][rung] = "^"
+                else:
+                    out[model][e][rung] = "-"
+    return out
+
+
+def print_ladder(ladder: dict) -> None:
+    print("| model | effort | " + " | ".join(RUNGS) + " |")
+    print("|---|---|" + ":-:|" * len(RUNGS))
+    for model, efforts in ladder.items():
+        for e, rungs in efforts.items():
+            print(f"| {model} | {e} | " + " | ".join(rungs[r] for r in RUNGS) + " |")
+    print(f"\npasses/jobs per cell. EST = {EST_PASSES} passes, no fail: route freely. "
+          f"CLOSED = {CLOSED_FAILS} fails: stop re-testing. ^ = implied by a pass at a lower effort. "
+          "- = unprobed, which is not evidence.")
+
+
 def fmt(v, suffix=""):
     return "-" if v is None else f"{v}{suffix}"
 
@@ -315,6 +379,10 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--config", type=Path, default=CONFIG)
     g.add_argument("--json", action="store_true")
     g.add_argument("--apply", type=Path, metavar="CONFIG")
+    ld = sub.add_parser("ladder")
+    ld.add_argument("--corpus", type=Path, default=CORPUS)
+    ld.add_argument("--config", type=Path, default=CONFIG)
+    ld.add_argument("--json", action="store_true")
     a_ = ap.parse_args(argv)
 
     if a_.cmd == "add":
@@ -347,6 +415,15 @@ def main(argv: list[str] | None = None) -> int:
                else ingest_betterbench(a_.results, a_.model))
         append_bench(rec, a_.bench)
         print(json.dumps(rec))
+        return 0
+    if a_.cmd == "ladder":
+        ladder = compute_ladder(read_jsonl(a_.corpus), grading_settings(load_config(a_.config)))
+        if not ladder:
+            print("no rung-tagged jobs yet: put 'Rung: L0..L5' in the brief, then grade_job.py --append")
+        elif a_.json:
+            print(json.dumps(ladder, indent=1))
+        else:
+            print_ladder(ladder)
         return 0
     # grades
     settings = grading_settings(load_config(a_.config))

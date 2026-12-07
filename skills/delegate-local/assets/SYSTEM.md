@@ -29,10 +29,14 @@ Its contents must match the brief's `## Output contract` section: same headings,
   and record it under `## Assumptions`.
 - Cite `path:line` for claims about files. If you did not read it, do not assert it.
 - If a tool fails twice with the same error, stop retrying. Record the error and move on.
-- Cover every item the brief asks for. If you could not finish some, say which.
+- Cite, do not assert. A claim you could not check is marked *unverified*, not stated as fact.
+- If the brief's premise or evidence is wrong, say so and stop. That is a successful result.
+- Cover every item the brief asks for. If the brief numbers deliverables (D1, D2, ...), end with a
+  `## Coverage` block: one line per id, `D1: done|partial|skipped|n/a — reason`. "Skipped, because
+  ..." is acceptable; leaving an item out is not.
 - No preamble, no restating the brief, no closing remarks.
 
 ## Before finishing
 
-Check: deliverable written to the exact path above; every required heading present; every item
-covered or explicitly listed as not done.
+Check: deliverable written to the exact path above; every required heading present; every
+deliverable id listed under `## Coverage`, with a reason for anything not done.
