@@ -119,10 +119,10 @@ agreed and creates `topics/<slug>/sources/` for each. Topic slugs must already b
 ## 4. Delegate research — one delegate-local job per topic
 
 For each confirmed topic, run one job on the local model via the `delegate-local` skill
-(`~/.claude/skills/delegate-local`), through the PowerShell tool — not the Agent tool. Full
+(`~/.claude/skills/delegate-local`), by running its `delegate.py` from your shell tool — not the Agent tool. Full
 mechanics, the exact brief template, and the launch/poll/copy/gate sequence are in
 `references/local-delegation.md` — read it now if you haven't, it's short and covers the flags that
-actually matter (`-BraveSearch` for the web-search MCP tools, generous `-ReadPaths`, `-Async`).
+actually matter (`--brave-search` for the web-search MCP tools, generous `--read-path`, `--async`).
 
 Why the local model and not a Claude subagent: this is real but mechanical-ish work — search,
 read a page, score it against a clear rubric, file it with exact formatting — and it doesn't need
@@ -178,7 +178,7 @@ passes.
 ## Reference files
 
 - `references/frontmatter-schema.md` — the full YAML schema for all four file types. Read before
-  writing any frontmatter yourself; the worker reads its own copy via `-ReadPaths`.
+  writing any frontmatter yourself; the worker reads its own copy via `--read-path`.
 - `references/depth-heuristic.md` — the search-depth stop condition, hard cap, and the
   corroboration-score formula. The worker reads this itself too.
 - `references/local-delegation.md` — the mechanics of step 4: composing the brief, the exact
@@ -192,4 +192,4 @@ passes.
 | `scripts/init_research.py topics "<root>" "<slugs>"` | Lock in confirmed topics, scaffold folders | you, step 3 |
 | `scripts/slugify.py` | Slug/filename generation, collision-safe | you |
 | `scripts/validate_frontmatter.py "<path>"` | The frontmatter gate — full tree or one topic folder | you, per topic (step 4) and final sweep (step 6) |
-| `~/.claude/skills/delegate-local/scripts/Invoke-LocalDelegate.ps1` | Launches the per-topic worker job | you, step 4 |
+| `~/.claude/skills/delegate-local/scripts/delegate.py` | Launches the per-topic worker job | you, step 4 |

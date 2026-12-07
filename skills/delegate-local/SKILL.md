@@ -7,14 +7,14 @@ user-invocable: false
 # Delegate to the local model
 
 Runs a second, isolated Claude Code process against the local model resolved from
-`~\.claude-delegate\config.json` (`baseUrl` + `tiers`). The endpoint must speak the native
+`~/.claude-delegate/config.json` (`baseUrl` + `tiers`). The endpoint must speak the native
 Anthropic `/v1/messages` API (verified with llama-swap and LM Studio). The reference
 setup is `qwen4-35b-a3b` on llama-swap: 262144-token context, default effort `high`. The local
 worker gets Read, Glob, Grep, Write and Edit: a real agent loop, not a one-shot completion. You
 hand it a brief on disk and read its answer from disk.
 
 **Up to `maxConcurrent` jobs run at once** (match it to the server's parallel slots; 3 on the
-reference setup). Independent jobs should be launched together with `-Async`; any extra job
+reference setup). Independent jobs should be launched together with `--async`; any extra job
 waits `QUEUED` for a free slot.
 
 ## Standing directive: fix the rule, not just the job
@@ -64,19 +64,23 @@ what the two write scopes below exist to prevent.
    - Before sending, **read the brief back as the worker will**: contradictions and asks hidden in
      prose are invisible from the writing side.
 
-2. **Run it.**
+2. **Run it.** The scripts are standard-library Python and run the same in bash, zsh or
+   PowerShell, on Windows, Linux or macOS (use `python3` where `python` is not Python 3):
 
-   ```powershell
-   & "$HOME\.claude\skills\delegate-local\scripts\Invoke-LocalDelegate.ps1" `
-       -Name triage -TaskFile <brief.md> -ReadPaths C:\git\app\logs
+   ```
+   python "$HOME/.claude/skills/delegate-local/scripts/delegate.py" run --name triage --task-file <brief.md> --read-path <dir-or-file>
    ```
 
-3. **Read `out\RESULT.md`** from the returned job directory. Nothing else needs reading unless
+   It prints one JSON object: `Status`, `JobDir`, `ResultPath`, ... Exit code 0 = `DONE` (or
+   launched, with `--async`), 1 = `FAILED`/`TIMEOUT`, 2 = refused before running (bad path, dirty
+   tree, effort the model does not accept).
+
+3. **Read `out/RESULT.md`** from the returned job directory. Nothing else needs reading unless
    something went wrong. **Before opening it**, if you will act on the result, write down the one
    load-bearing claim you will re-verify yourself whatever it says. For L4/L5 jobs, consider a
    critique pass instead of reading it all: [references/critique.md](references/critique.md).
 
-4. **Grade the job.** `python -I "$HOME\.claude\skills\delegate-local\scripts\grade_job.py" <JobDir> --append`
+4. **Grade the job.** `python -I "$HOME/.claude/skills/delegate-local/scripts/grade_job.py" <JobDir> --append`
    records the mechanical controls (result written, contract headings, deliverable coverage,
    timeout, permission denials, Project-mode diff scope, cited `path:line` exists, repeated tool
    errors), tagged with the brief's rung, in
@@ -94,17 +98,15 @@ This is the decision that determines whether delegation actually saves anything.
 
 | If the answer is… | Use | You read |
 | :-- | :-- | :-- |
-| something you need to **read** (a summary, a findings table, an assessment) | `Job` *(default)* | `out\RESULT.md` |
-| a **change to files** you only need to **verify** | `-WriteScope Project -WritePaths <dirs>` | `diff.stat` + the manifest |
+| something you need to **read** (a summary, a findings table, an assessment) | `Job` *(default)* | `out/RESULT.md` |
+| a **change to files** you only need to **verify** | `--write-scope project --write-path <dirs>` | `diff.stat` + the manifest |
 
 In `Project` mode the worker edits the real files and `RESULT.md` becomes a short manifest — one
 line per file changed. Review the diff, not the files. Reading every changed file back defeats the
 purpose.
 
-```powershell
-& "$HOME\.claude\skills\delegate-local\scripts\Invoke-LocalDelegate.ps1" `
-    -Name docstrings -TaskFile <brief.md> `
-    -WriteScope Project -WritePaths C:\git\app\src -ProjectRoot C:\git\app
+```
+python "$HOME/.claude/skills/delegate-local/scripts/delegate.py" run --name docstrings --task-file <brief.md> --write-scope project --write-path <repo>/src --project-root <repo>
 ```
 
 `Project` mode **requires a clean git tree** and refuses otherwise (`STATUS=DIRTY_TREE`). That is
@@ -114,14 +116,15 @@ deliberate: it makes `git diff` exactly the worker's output and `git checkout .`
 
 | Flag | Default | Notes |
 | :-- | :-- | :-- |
-| `-Tier default\|fast\|long` | `default` | Resolved against the live roster; see `~\.claude-delegate\config.json` |
-| `-Model <id>` | — | Overrides the tier. Rejected if the model lacks `tool_use` |
-| `-ReadPaths <paths>` | — | Granted read-only. Files contribute their parent directory |
-| `-Effort low\|high\|xhigh` | model's default (`high` for qwen4) | Sent as `--effort`, validated per model from `models` in config.json. Qwen4 has **no `medium`**; the qwen3.8 fallback has no `high` |
-| `-Reasoning on\|off` | `on` | Thinking **cannot be disabled** through the CLI on these models: `off` falls back to effort `low` with a warning |
-| `-TimeoutSec <n>` | 900 | Wall clock, counted from when the job gets a slot. There is no turn cap — this is the only runaway guard |
-| `-Async` | off | Returns immediately; poll `STATUS`. The way to use the parallel slots |
-| `-NoLock` | off | Skips the slot lock. Only if you accept more jobs than the server's 3 slots contending on the server |
+| `--tier default\|fast\|long` | `default` | Resolved against the live roster; see `~/.claude-delegate/config.json` |
+| `--model <id>` | — | Overrides the tier. Rejected if the model lacks `tool_use` |
+| `--read-path <paths>` | — | Added as working directories, write-denied. Files contribute their parent directory. Repeatable. Not a read wall: see `references/protocol.md` |
+| `--write-path <paths>` | — | Project mode only: the only places the worker may write. Repeatable |
+| `--effort low\|high\|xhigh` | model's default (`high` for qwen4) | Sent as `--effort`, validated per model from `models` in config.json. Qwen4 has **no `medium`**; the qwen3.8 fallback has no `high` |
+| `--reasoning on\|off` | `on` | Thinking **cannot be disabled** through the CLI on these models: `off` falls back to effort `low` with a warning |
+| `--timeout-sec <n>` | 900 | Wall clock, counted from when the job gets a slot. There is no turn cap — this is the only runaway guard |
+| `--async` | off | Returns immediately; poll `STATUS`. The way to use the parallel slots |
+| `--no-lock` | off | Skips the slot lock. Only if you accept more jobs than the server's 3 slots contending on the server |
 
 ## Multi-step work: plan here, execute there
 
@@ -132,16 +135,16 @@ cloud model, hand each step down as its own job:
    part the local model is bad at, so do not delegate it.
 2. **One `TASK.md` per step.** Each must stand alone: a worker starts cold with no memory of the
    previous step and no access to this conversation. State its inputs and its done-condition in full.
-3. **Chain them with `-CarryFrom`**, which grants read access to the previous job's `out\` and tells
+3. **Chain them with `--carry-from`**, which grants read access to the previous job's `out/` and tells
    the worker where the previous step's `RESULT.md` is.
 
-   ```powershell
-   $s1 = & $D -Name step1-inventory -TaskFile step1.md -ReadPaths C:\git\app\src
-   $s2 = & $D -Name step2-rewrite   -TaskFile step2.md -CarryFrom $s1.JobDir `
-              -WriteScope Project -WritePaths C:\git\app\src
+   ```
+   python "$HOME/.claude/skills/delegate-local/scripts/delegate.py" run --name step1-inventory --task-file step1.md --read-path <repo>/src
+   # then, with the JobDir step 1 printed:
+   python "$HOME/.claude/skills/delegate-local/scripts/delegate.py" run --name step2-rewrite --task-file step2.md --carry-from <step-1 JobDir> --write-scope project --write-path <repo>/src
    ```
 
-4. **Check `STATUS` between steps.** `-CarryFrom` warns when the previous job did not finish `DONE`,
+4. **Check `STATUS` between steps.** `--carry-from` warns when the previous job did not finish `DONE`,
    but it will still run — chaining off a failed step propagates the failure silently otherwise.
 
 Keep steps small and independently verifiable. If a step needs a paragraph of caveats to be
@@ -149,7 +152,7 @@ understood, it is two steps.
 
 ## When the worker gets stuck
 
-`~\.claude-delegate\failures.log` gets one line per problem — failures, timeouts, dirty-tree
+`~/.claude-delegate/failures.log` gets one line per problem — failures, timeouts, dirty-tree
 refusals, and `NUDGED` for jobs that forgot the deliverable and had to be asked again:
 
 ```
@@ -161,9 +164,8 @@ Tail it. Repeated `NUDGED` or `FAILED` on similar jobs means the brief is wrong,
 To fix a brief without paying for a cold restart, **steer the existing session** — it reuses the
 warm prefix cache and appends the correction to the job's `TASK.md` so the record stays honest:
 
-```powershell
-& $D -SteerJob $HOME\.claude-delegate\jobs\20260801-183136-docstrings4 `
-     -Prompt "You edited the wrong file. Only src/calc.py is in scope. Redo and rewrite RESULT.md."
+```
+python "$HOME/.claude/skills/delegate-local/scripts/delegate.py" steer "$HOME/.claude-delegate/jobs/20260801-183136-docstrings4" --prompt "You edited the wrong file. Only src/calc.py is in scope. Redo and rewrite RESULT.md."
 ```
 
 ## Writing briefs the local model can actually follow
@@ -186,7 +188,7 @@ Check `STATUS` first, then:
 | `QUEUED` | Waiting for one of the GPU slots (all in use). Not an error |
 | `DONE` | Exit 0 and `RESULT.md` exists. Contract compliance is still on you to check |
 | `FAILED` | Non-zero exit, or no `RESULT.md` — usually the worker looped. See `stream.jsonl` |
-| `TIMEOUT` | Hit `-TimeoutSec`. Child was killed |
+| `TIMEOUT` | Hit `--timeout-sec`. Child was killed |
 | `DIRTY_TREE` | `Project` mode refused: uncommitted changes in the repo |
 
 `references/protocol.md` has the job directory layout and the known gotchas.

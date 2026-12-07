@@ -17,7 +17,7 @@ A local 30B-class model with a real agent loop does it for free, in wall-clock t
 keeps the work it is good at: planning, judging, and checking a short result.
 
 ```
-cloud Claude ──brief.md──▶ Invoke-LocalDelegate.ps1 ──▶ claude -p (local model, sandboxed)
+cloud Claude ──brief.md──▶ delegate.py ──▶ claude -p (local model, sandboxed)
      ▲                                                        │
      └──────────── STATUS + out/RESULT.md (or diff.stat) ◀────┘
 ```
@@ -35,33 +35,32 @@ cloud Claude ──brief.md──▶ Invoke-LocalDelegate.ps1 ──▶ claude -
 | [`docs/configuration.md`](docs/configuration.md) | Every `config.json` key, and how to add your model |
 | [`config/config.example.json`](config/config.example.json) | Config template |
 | [`examples/`](examples/) | Example briefs, invocation cheat sheet, an example research tree |
-| [`tests/`](tests/) | Validator and grading tests (Python), model-ranking tests against a mock server (PowerShell) |
-| [`install.ps1`](install.ps1) | Installer |
+| [`tests/`](tests/) | Runner, model-ranking, grading and validator tests (Python; a mock server and a fake `claude`, no model needed) |
+| [`install.py`](install.py) | Installer |
 
 ## Requirements
 
 - **Claude Code CLI** (`claude`) on PATH. The worker is a second `claude -p` process.
-- **PowerShell 7+** (`pwsh`). Developed on Windows; the scripts use cross-platform .NET APIs but
-  have only been exercised on Windows.
+- **Python 3.9+**, standard library only, for everything: the runner, model ranking, grading and
+  local-deep-research's scripts (PyYAML is used for one extra check if installed). Windows, Linux
+  and macOS. Use `python3` wherever these docs say `python` if that is how your system names it.
 - **git**, for Project write mode.
 - **A local inference server that speaks the native Anthropic `/v1/messages` API**, serving a
   model with tool calling. Verified: llama-swap (basic `/v1/models` roster) and LM Studio (rich
   `/api/v0/models` roster). Reference setup: Qwen4-35B-A3B on llama-swap, 262k context,
   3 parallel slots.
-- **Python 3**, for the grading scripts and local-deep-research's scripts (stdlib only; PyYAML is used for an extra check if
-  installed).
-- **Optional:** a Brave Search MCP server over HTTP, for local-deep-research (`-BraveSearch`).
+- **Optional:** a Brave Search MCP server over HTTP, for local-deep-research (`--brave-search`).
 
 ## Install
 
-```powershell
+```
 git clone <this repo> claude-delegate-local
 cd claude-delegate-local
-pwsh ./install.ps1                         # both skills; or: -Skills delegate-local
+python install.py                         # both skills; or: --skills delegate-local
 ```
 
 This copies the skills to `~/.claude/skills/` and creates `~/.claude-delegate/config.json`. An
-existing config is never overwritten. An existing skill folder is skipped unless you pass `-Force`,
+existing config is never overwritten. An existing skill folder is skipped unless you pass `--force`,
 which renames it to a `.bak-<timestamp>` backup first.
 
 Then edit `~/.claude-delegate/config.json`:
@@ -81,15 +80,14 @@ under `~/.claude/`: Claude Code blocks writes there, and every job would fail.
 
 ### Verify the install
 
-```powershell
-# Model ranking resolves against your live server:
-pwsh ~/.claude/skills/delegate-local/scripts/Get-LocalModel.ps1 -Tier default
+These work as written in bash, zsh and PowerShell:
 
-# End-to-end smoke job:
-$D = "$HOME/.claude/skills/delegate-local/scripts/Invoke-LocalDelegate.ps1"
-$j = & $D -Name smoke -Task "Write RESULT.md containing exactly the line: hello from the local model"
-$j.Status                                   # DONE
-Get-Content $j.ResultPath
+```
+# Model ranking resolves against your live server:
+python "$HOME/.claude/skills/delegate-local/scripts/local_model.py" --tier default
+
+# End-to-end smoke job: prints JSON with "Status": "DONE" and the ResultPath to read
+python "$HOME/.claude/skills/delegate-local/scripts/delegate.py" run --name smoke --task "Write RESULT.md containing exactly the line: hello from the local model"
 ```
 
 ## Using it
@@ -101,26 +99,26 @@ locally". Claude then:
 1. writes a brief from [`assets/TASK.template.md`](skills/delegate-local/assets/TASK.template.md).
    Inputs are absolute paths, never pasted content, and the **Output contract** is precise enough
    that compliance is yes/no;
-2. runs `Invoke-LocalDelegate.ps1`, with several `-Async` jobs in parallel for independent work;
+2. runs `delegate.py`, with several `--async` jobs in parallel for independent work;
 3. reads `STATUS`, then **only** `out/RESULT.md`, or `diff.stat` in Project mode.
 
 | The answer is… | Write scope | You read |
 | :-- | :-- | :-- |
 | something to **read** (summary, findings table) | `Job` (default) | `out/RESULT.md` |
-| a **change to files** to verify | `-WriteScope Project -WritePaths <dirs>` (clean git tree required) | `diff.stat` + manifest |
+| a **change to files** to verify | `--write-scope project --write-path <dirs>` (clean git tree required) | `diff.stat` + manifest |
 
 The full flag reference is in [`SKILL.md`](skills/delegate-local/SKILL.md), and copy-paste
-invocations are in [`examples/run-examples.ps1`](examples/run-examples.ps1).
+invocations are in [`examples/run-examples.md`](examples/run-examples.md).
 
 ## Ranking and grading, in brief
 
 Full explanation, with diagrams and a worked example: **[docs/ranking-and-grading.md](docs/ranking-and-grading.md)**.
 
-1. **Model ranking** (`Get-LocalModel.ps1`). Only roster models with tool calling are candidates.
+1. **Model ranking** (`local_model.py`). Only roster models with tool calling are candidates.
    A tier is an ordered list of id substrings: the first preference with any match wins, and
    within it an already-loaded model beats a cold one. The effort level is then validated against
    that model's profile *before* launch, so a bad level is not a 400 on the first request.
-2. **Job grading** (`Invoke-LocalDelegate.ps1`). `TIMEOUT` if the wall clock ran out, `FAILED` if
+2. **Job grading** (`delegate.py`). `TIMEOUT` if the wall clock ran out, `FAILED` if
    the exit code was non-zero or there is no `RESULT.md`, otherwise `DONE`. A worker that exits
    cleanly but forgets its deliverable is **nudged** once in the same warm session. Every
    non-clean outcome (`FAILED`, `TIMEOUT`, `DIRTY_TREE`, `NUDGED`) gets a line in
@@ -140,21 +138,23 @@ Full explanation, with diagrams and a worked example: **[docs/ranking-and-gradin
    rows with tool-eval-bench scores and BetterBench decode speed into an A-F grade per model,
    ranks by grade then speed, and `--apply` writes the result into `tiers` (with a backup).
 
-```powershell
-$G = "$HOME\.claude\skills\delegate-local\scripts"
-python -I "$G\grade_job.py" <JobDir> --append
-python -I "$G\corpus.py" ingest-betterbench <results.json>
-python -I "$G\corpus.py" grades
+```
+python -I "$HOME/.claude/skills/delegate-local/scripts/grade_job.py" <JobDir> --append
+python -I "$HOME/.claude/skills/delegate-local/scripts/corpus.py" ingest-betterbench <results.json>
+python -I "$HOME/.claude/skills/delegate-local/scripts/corpus.py" grades
+python -I "$HOME/.claude/skills/delegate-local/scripts/corpus.py" ladder
 ```
 
 ## Tests
 
-```powershell
-python -m unittest discover -s tests -v             # source validator + job grader + grade table: 32 cases
-pwsh -NoProfile -File tests/Test-ModelRanking.ps1   # model ranking vs a mock /v1/models + script parse check
+```
+python -m unittest discover -s tests -v
 ```
 
-Neither needs a model or network access.
+Covers the runner end to end (a fake `claude` stands in for the worker: nudge, timeout and
+process-tree kill, steer, Project mode and dirty-tree refusal, environment scrubbing), model
+ranking against a mock `/v1/models` server, the slot lock, the job grader, the grade table and
+ladder, and the research validator. No model or network access needed.
 
 ## Hard-won gotchas
 
@@ -165,12 +165,17 @@ Each of these cost real debugging time. Details are in
 - `--bare` silently reduces the toolset to Edit + Read. Never use it.
 - Some chat templates reject the CLI's default effort (`high`), so effort is always sent and
   validated per model.
-- `-Reasoning off` cannot actually disable thinking on non-Anthropic model ids through the CLI.
+- `--reasoning off` cannot actually disable thinking on non-Anthropic model ids through the CLI.
   It maps to the lightest effort level instead.
 - A brief starting with `-` (e.g. YAML frontmatter `---`) is parsed as a CLI option. The script
   strips leading frontmatter.
 - `total_cost_usd` in `result.json` is computed at cloud prices. Ignore it.
-- There is no `--max-turns`. `-TimeoutSec` is the only runaway guard.
+- There is no `--max-turns`. `--timeout-sec` is the only runaway guard.
+- A bare tool name in `--allowed-tools` (`Edit`, `Write`) is an allow rule for every path, which
+  overrides the per-job allow-list. The runner grants no file tool by name.
+- Reads are not walled: Claude Code does not ask permission for read-only tools, so a worker can
+  read any file your user can. Containment is for writes. Do not point it at a machine whose
+  secrets a confused worker must not see.
 
 ## License
 

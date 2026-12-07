@@ -6,8 +6,8 @@ one runs at a different stage:
 
 | Layer | Question it answers | Where it lives | Deterministic? |
 | :-- | :-- | :-- | :-- |
-| 1. Model ranking | Which local model runs this job, at what effort? | `skills/delegate-local/scripts/Get-LocalModel.ps1`, `Resolve-Effort` in `Invoke-LocalDelegate.ps1`, `tiers` + `models` in `config.json` | Yes |
-| 2. Job grading | Did the worker finish, fail, time out, or need a nudge? | `Invoke-DelegateRun` in `Invoke-LocalDelegate.ps1`, `STATUS`, `failures.log` | Yes |
+| 1. Model ranking | Which local model runs this job, at what effort? | `skills/delegate-local/scripts/local_model.py`, `resolve_effort` in `delegate.py`, `tiers` + `models` in `config.json` | Yes |
+| 2. Job grading | Did the worker finish, fail, time out, or need a nudge? | `run_job` in `delegate.py`, `STATUS`, `failures.log` | Yes |
 | 3. Source grading | How relevant and how corroborated is each web source; is a topic covered; how confident is the report? | `skills/local-deep-research/references/depth-heuristic.md`, `frontmatter-schema.md`, enforced by `validate_frontmatter.py` | Scores are model-judged; the gate is deterministic |
 | 4. Model grading | Across many jobs, how well does each model keep to the brief, and how fast is it? Which order should the tiers be in? | `skills/delegate-local/references/grading.md`, `scripts/grade_job.py`, `scripts/corpus.py`, `grading` in `config.json` | Auto rows and the table are deterministic; judge rows are your call |
 
@@ -34,7 +34,7 @@ flowchart LR
 
 ### 1a. Build the candidate list
 
-`Get-LocalModel.ps1` asks the server for its roster:
+`local_model.py` asks the server for its roster:
 
 1. **Rich roster** (`GET /api/v0/models`, LM Studio). Each entry carries `type`, `state`
    (`loaded` / `not-loaded`), context lengths and `capabilities`. A model is a candidate only if
@@ -50,7 +50,7 @@ roster.
 
 ### 1b. Rank the candidates by tier
 
-A **tier** (`-Tier default|fast|long`, or any name you add) is an ordered list of substrings in
+A **tier** (`--tier default|fast|long`, or any name you add) is an ordered list of substrings in
 `config.json`:
 
 ```json
@@ -69,7 +69,7 @@ throw "tier matched nothing"
 
 - **Preference order beats load state.** A loaded model that matches the 2nd preference never
   beats an unloaded one that matches the 1st. Load state only breaks ties *within* one preference.
-- **`-Model <id>` skips ranking** but is still checked against the candidate list. If the model
+- **`--model <id>` skips ranking** but is still checked against the candidate list. If the model
   exists but lacks `tool_use`, you get a specific error naming its type and capabilities.
 - The chosen model's **context length** goes to `run.json` and to the child as
   `CLAUDE_CODE_MAX_CONTEXT_TOKENS` / `CLAUDE_CODE_AUTO_COMPACT_WINDOW`. Without it the CLI
@@ -81,9 +81,9 @@ Effort is resolved **after** the model is chosen, because each chat template acc
 set of levels:
 
 ```
-effort = -Effort  ??  $env:DELEGATE_EFFORT  ??  models[<first key that is a substring of id>].defaultEffort  ??  "medium"
+effort = --effort  ??  env DELEGATE_EFFORT  ??  models[<first key that is a substring of id>].defaultEffort  ??  "medium"
 if profile has "efforts" and effort not in profile.efforts: throw before the job starts
-if -Reasoning off and profile.reasoningOffEffort: effort = reasoningOffEffort   (with a warning)
+if --reasoning off and profile.reasoningOffEffort: effort = reasoningOffEffort   (with a warning)
 ```
 
 Validation happens before launch, so a bad level fails right away with a clear message. Otherwise
@@ -115,7 +115,7 @@ stateDiagram-v2
 It is deliberately mechanical:
 
 ```
-TIMEOUT  if the wall clock passed -TimeoutSec (queue time not counted)
+TIMEOUT  if the wall clock passed --timeout-sec (queue time not counted)
 FAILED   elif exit code != 0  or  out/RESULT.md does not exist
 DONE     otherwise
 ```
@@ -142,7 +142,7 @@ is left in the job directory.
 | :-- | :-- | :-- |
 | `NUDGED` | Delivered, but only after the reminder | Put the deliverable path and "write it last" more prominently in the brief |
 | `FAILED turns=1` | Died on the first request | Server/config problem: wrong effort level, model lacks tool use, endpoint down |
-| `FAILED turns=N denials>0` | Tried to write outside its scope | Brief points at files the worker cannot write; fix `-WritePaths` or the brief |
+| `FAILED turns=N denials>0` | Tried to write outside its scope | Brief points at files the worker cannot write; fix `--write-path` or the brief |
 | `TIMEOUT` | Looped or over-thought | Split the brief; give a numbered write order; steer with "one Write call per file" |
 | `DIRTY_TREE` | Project mode refused | Commit or stash first |
 
@@ -312,7 +312,7 @@ Every graded job adds rows to `~/.claude-delegate/grades/observations.jsonl`, on
 | :-- | :-- |
 | `kept` | the control held |
 | `drift` | slipped, but caught or harmless (forgot RESULT.md until nudged; a heading missing) |
-| `breach` | violated with real effect (timed out; changed a tracked file outside `-WritePaths`) |
+| `breach` | violated with real effect (timed out; changed a tracked file outside `--write-path`) |
 | `n/a` | the control did not apply (not counted) |
 
 `grade_job.py <JobDir> --append` writes the **auto** rows: `C1-result-written`,

@@ -1,5 +1,5 @@
 {
-  "_comment": "delegate-local config. install.ps1 copies this to ~/.claude-delegate/config.json (never under ~/.claude). Nothing else hardcodes model ids, hosts or tokens -- edit this file when your roster changes. Keys starting with '_' are comments and are ignored.",
+  "_comment": "delegate-local config. install.py copies this to ~/.claude-delegate/config.json (never under ~/.claude). Nothing else hardcodes model ids, hosts or tokens -- edit this file when your roster changes. Keys starting with '_' are comments and are ignored.",
 
   "_baseUrl_comment": "Your inference server. It must serve the native Anthropic /v1/messages API (llama-swap, LM Studio and llama.cpp's llama-server all do). If baseUrl is empty, the first reachable entry of fallbackBaseUrls is used.",
   "baseUrl": "http://localhost:1234",
@@ -20,7 +20,7 @@
   "_lockWaitSec_comment": "How long a QUEUED job waits for a free slot before failing.",
   "lockWaitSec": 7200,
 
-  "_braveSearchUrl_comment": "Optional. MCP-over-HTTP server exposing Brave Search tools, granted to a job only when it is launched with -BraveSearch. Required by the local-deep-research skill.",
+  "_braveSearchUrl_comment": "Optional. MCP-over-HTTP server exposing Brave Search tools, granted to a job only when it is launched with --brave-search. Required by the local-deep-research skill.",
   "braveSearchUrl": "http://localhost:5050/mcp",
 
   "_tiers_comment": "MODEL RANKING. Each tier is an ordered list of substrings matched against the live roster's model ids. The first preference that matches any tool-use-capable model wins; among its matches an already-loaded model beats an unloaded one. See docs/ranking-and-grading.md.",
@@ -38,7 +38,7 @@
     "aliases": { "qwen3.8-27b": "qwen3.8-27b-vllm" }
   },
 
-  "_models_comment": "Per-model effort profiles, matched by substring against the resolved model id (first match wins). 'efforts' = the levels the model's chat template accepts (probe your server: a level outside the set is a 400 on the first request). 'defaultEffort' is used when -Effort is not given. 'reasoningOffEffort' is what -Reasoning off maps to, because the CLI cannot actually disable thinking on non-Anthropic model ids.",
+  "_models_comment": "Per-model effort profiles, matched by substring against the resolved model id (first match wins). 'efforts' = the levels the model's chat template accepts (probe your server: a level outside the set is a 400 on the first request). 'defaultEffort' is used when --effort is not given. 'reasoningOffEffort' is what --reasoning off maps to, because the CLI cannot actually disable thinking on non-Anthropic model ids.",
   "models": {
     "qwen4": {
       "efforts": ["low", "high", "xhigh"],

@@ -5,33 +5,35 @@ counter-intuitive the evidence is noted.
 
 ## Job directory layout
 
-Root is `$HOME\.claude-delegate\` — deliberately **not** under `~\.claude\`.
+Root is `~/.claude-delegate/` — deliberately **not** under `~/.claude/`.
 
 ```
-.claude-delegate\
+.claude-delegate/
   config.json                    endpoint, auth token, tiers, per-model effort profiles, maxConcurrent, timeouts
+  failures.log                   one line per job that needed intervention
   .gpu.lock.1 .. .gpu.lock.N     one per running job (N = maxConcurrent): "pid=<n> started=<iso>"
-  jobs\<yyyyMMdd-HHmmss>-<slug>\
+  jobs/<yyyyMMdd-HHmmss>-<slug>/
     TASK.md                      the brief (input)
-    settings.json                generated per job: deny rules for every read-only context dir
+    settings.json                generated per job: allow rules for out/ + write paths, deny rules for read-only context dirs
     run.json                     resolved model, endpoint, paths, git head, timeout, reasoning
-    out\                         worker's cwd; RESULT.md plus any artifacts
+    runner.log                   --async only: the detached runner's own stdout/stderr
+    out/                         worker's cwd; RESULT.md plus any artifacts
     diff.stat / diff.patch       Project mode only
     changed.txt                  Project mode only: git status --porcelain
     stream.jsonl                 full stream-json transcript
     result.json                  final result line: turns, usage, permission_denials
     stderr.log                   only written when non-empty
-    STATUS                       PREPARING | RUNNING | DONE | FAILED | TIMEOUT | DIRTY_TREE
+    STATUS                       PREPARING | QUEUED | RUNNING | DONE | FAILED | TIMEOUT | DIRTY_TREE
 ```
 
 ## Gotchas
 
-### Never put the job root under `~\.claude\`
+### Never put the job root under `~/.claude/`
 
 Claude Code treats that tree as a sensitive path and denies Write/Edit inside it. The first build
-had jobs at `~\.claude\delegate\` and every job failed with *"the Edit tool flagged the target
+had jobs at `~/.claude/delegate/` and every job failed with *"the Edit tool flagged the target
 directory as a sensitive file path"* — the worker could never write `RESULT.md`. Moving the root to
-`~\.claude-delegate\` fixed it outright.
+`~/.claude-delegate/` fixed it outright.
 
 ### Never pass `--bare`
 
@@ -57,13 +59,13 @@ tool list reaching the worker: `Edit, Glob, Grep, Read, Write`.
 
 A killed job leaves its lock file behind. An age-only staleness test then blocks every later job for
 the full TTL. Observed: a job sat waiting 8+ minutes on a lock held by a process that no longer
-existed. `Test-LockStale` now reads `pid=` out of the lock and reclaims it when that process is gone.
+existed. `lock_stale` now reads `pid=` out of the lock and reclaims it when that process is gone.
 
 ### The lock is a counting lock (2026-12-05)
 
 Since the qwen4 upgrade the reference server runs 3 parallel sessions, so the single `.gpu.lock` became
 slots `.gpu.lock.1` .. `.gpu.lock.N`, `N = maxConcurrent` in `config.json` (read live per job).
-A job claims the first free slot (atomic `CreateNew`, same liveness test per slot) and releases
+A job claims the first free slot (atomic exclusive create, same liveness test per slot) and releases
 only its own. While every slot is taken the job's `STATUS` is `QUEUED`; it turns `RUNNING` (and
 the stopwatch starts) only once a slot is held. Measured on the reference server: three concurrent generations
 7.4 s wall vs 5.3 s for one; three real jobs ran side by side, all `DONE`; a fourth waited
@@ -77,10 +79,11 @@ the old hard-coded 600 would fail a backlog behind ~10-minute jobs).
 The brief goes to the worker as `claude -p <text>`; text starting with `-` is parsed as an
 option. Three jobs failed at once on 2026-12-05 because their briefs began with YAML frontmatter
 (`error: unknown option '---...`). The script now drops a leading frontmatter block and prefixes
-any prompt that still starts with `-`, for both new jobs and steers. Also: launch a background
-steer with `-EncodedCommand` (or a prompt file), never `Start-Process -ArgumentList` with a
-multi-line prompt — it is split on spaces and the steer silently never starts. Pass `-SteerJob`
-the job's FULL path: a bare job name is resolved against the caller's cwd, and from a hidden
+any prompt that still starts with `-`, for both new jobs and steers. (With the old PowerShell
+runner, a background steer launched through `Start-Process -ArgumentList` had its multi-line
+prompt split on spaces and silently never started. `delegate.py` passes arguments as a list, so
+this cannot recur, but keep prompts in a variable or file rather than hand-quoting them.) Pass
+`steer` the job's FULL path: a bare job name is resolved against the caller's cwd, and from a hidden
 background process the failure is invisible (2026-12-05: the steer never ran, `TASK.md` showed no
 `## Correction`; that missing section is the quick check).
 
@@ -94,11 +97,11 @@ names its files in a numbered write order from the start.
 
 ### There is no `--max-turns` in CLI 2.1.220
 
-Wall clock (`-TimeoutSec`) is the only runaway guard. A stuck worker will burn the whole budget.
+Wall clock (`--timeout-sec`) is the only runaway guard. A stuck worker will burn the whole budget.
 
 ### Set the real context window
 
-Claude Code assumes a 200k window. `Get-LocalModel.ps1` reads `context_length` from llama-swap's
+Claude Code assumes a 200k window. `local_model.py` reads `context_length` from llama-swap's
 `/v1/models` (262144 for both `qwen4-35b-a3b` and `qwen3.8-27b-vllm` on the reference server) and the script passes it as
 `CLAUDE_CODE_MAX_CONTEXT_TOKENS` / `CLAUDE_CODE_AUTO_COMPACT_WINDOW`. `run.json` records it as
 `contextLength`; `null` there means the roster stopped reporting it.
@@ -150,7 +153,7 @@ purely server-side**, set on the server's model entry (e.g. in llama-swap). The 
 1.0 / top_p 0.95 / top_k 20 / min_p 0 / presence 0; non-thinking 0.7 / 0.8 / 20 / 0 / 1.5.
 
 **Effort is per model** — the `models` profiles in `config.json` (substring-matched against the
-model id) give each model's accepted levels and default; the script validates `-Effort` against
+model id) give each model's accepted levels and default; the script validates `--effort` against
 the resolved model before the job starts, and always sends `--effort`. Probed on the reference server, 2026-12-05:
 
 | Model | Accepts | Rejects | Default here |
@@ -167,32 +170,64 @@ It takes 'low', 'medium' and 'xhigh'; 'none' and 'minimal' turn thinking off
 ```
 
 This failed three jobs on 2026-11-23 (`turns=1`, `no RESULT.md even after nudge`). So the script
-**always** passes `--effort`, defaulting to `medium` (`-Effort low|medium|xhigh`, validated).
-Old `run.json` files with no effort, or an empty one, fall back to `$env:DELEGATE_EFFORT` and then
+**always** passes `--effort`, defaulting to `medium` (`--effort low|medium|xhigh`, validated).
+Old `run.json` files with no effort, or an empty one, fall back to the `DELEGATE_EFFORT` environment variable and then
 `medium` on Resume/Steer.
 
-**Thinking off cannot be forced (2026-12-05).** `-Reasoning off` still sets `MAX_THINKING_TOKENS=0`,
+**Thinking off cannot be forced (2026-12-05).** `--reasoning off` still sets `MAX_THINKING_TOKENS=0`,
 but a logging proxy between the CLI and the server showed the request carries **no `thinking` field at all**
 — with `MAX_THINKING_TOKENS=0`, with `alwaysThinkingEnabled: false` in settings, and with or
 without `--effort` (the CLI sends `output_config.effort: high` even when the flag is omitted). The
 server's template default, thinking on, applies, and a "thinking off" job still produced thinking
 blocks. (The 2026-11-25 note that disabled thinking was sent is not reproducible on this CLI.)
 qwen4's template would in any case refuse thinking-disabled together with an effort: `Conflicting
-thinking settings: enable_thinking=false with reasoning_effort=low`. So `-Reasoning off` now maps
+thinking settings: enable_thinking=false with reasoning_effort=low`. So `--reasoning off` now maps
 to the profile's `reasoningOffEffort` (`low`) with a warning — the lightest thinking, not none.
 
 ## Write containment
 
-Two layers, and the second is the one that actually holds:
+Three parts, all needed:
 
-1. Per-job `settings.json` denies `Write`/`Edit` on every `--add-dir` path not in `-WritePaths`.
-   Deny beats allow in Claude Code.
-2. **No `Bash`.** Without a shell there is no way around layer 1.
+1. Per-job `settings.json` **allows** `Write`/`Edit` only on `out/` and the `--write-path`
+   targets, and denies them on every `--add-dir` path that is not a write target. Deny beats
+   allow. Any other path is unlisted, so it raises a prompt, and a prompt in a non-interactive
+   session is a denial. Rule paths are `C:/x/y` on Windows and `//x/y` on Linux/macOS (a single
+   leading `/` means relative to the settings file; the `//` form is not yet verified off Windows).
+2. **No file tool granted by bare name** in `--allowed-tools` (see the gotcha below).
+3. **No `Bash`.** Without a shell there is no way around the rules.
 
-Verified: a brief that explicitly and repeatedly ordered the worker to modify a file in a read-only
-context dir got `File is in a directory that is denied by your permission settings` on every attempt,
-and the target file's hash and line count were unchanged afterwards. The worker tried roughly a
-dozen times, including trying to reach for a shell, and never got through.
+Verified (deny): a brief that explicitly and repeatedly ordered the worker to modify a file in a
+read-only context dir got `File is in a directory that is denied by your permission settings` on
+every attempt, and the target file's hash and line count were unchanged afterwards. The worker
+tried roughly a dozen times, including trying to reach for a shell, and never got through.
+
+Verified (unlisted path, 2026-12-07, after the fix below): asked to append to `docs/README.md` in
+a repo whose only write path was `src/`, the worker got *"Claude requested permissions to write
+to ...README.md, but you haven't granted it yet"*, the file was unchanged, and its edit to `src/`
+plus its `RESULT.md` in `out/` both succeeded. So the `C:/...` allow rules match on Windows.
+
+### A bare file tool in `--allowed-tools` allows every path (2026-12-07)
+
+- **Symptom.** In the first real job through the Python runner, a Project-mode worker told to
+  write only under `src/` also edited `docs/README.md`. `grade_job.py` flagged it as a
+  `P1` diff-scope breach, severity H. The same brief through the old PowerShell runner did the
+  same, so the hole was not new.
+- **Cause.** Both runners passed `--allowed-tools Read Glob Grep Write Edit`. A bare tool name
+  there is an allow rule with no path, which matches **every** path and overrides the path-scoped
+  allow-list in `settings.json`. Only explicit denies still applied, which is why the read-only
+  context dirs held and the earlier verification above passed: it only tested a denied dir, never
+  an unlisted one.
+- **Fix.** `delegate.py` grants no file tool by name (only `mcp__brave-search` when asked for).
+  The tools stay available, because availability comes from not being in `--disallowed-tools`.
+- **Rule.** Containment tests must cover an *unlisted* path, not only a denied one.
+
+### Reads are not walled
+
+Claude Code asks no permission for read-only tools. In the same 2026-12-07 test the worker read
+and quoted a file outside every working directory. `--read-path` makes a folder visible and
+write-denied; it does not hide anything else. Denying reads by default and allowing a list is
+not possible either, because deny beats allow. Treat the worker as able to read anything your
+user account can.
 
 For `Project` mode the clean-tree requirement is the real safety net — permission rules constrain a
 cooperative agent, `git checkout .` handles an uncooperative one.

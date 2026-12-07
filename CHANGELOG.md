@@ -3,6 +3,40 @@
 Dates are when a behavior was established on the reference setup. Evidence for each is in
 `skills/delegate-local/references/protocol.md`.
 
+## 1.4.0 — 2026-12-07 (Python port, write-wall fix)
+
+- **Everything is now standard-library Python 3.9+** and runs on Windows, Linux and macOS.
+  - New `scripts/delegate.py` (subcommands `run`, `resume`, `steer`) replaces
+    `Invoke-LocalDelegate.ps1`.
+  - New `scripts/local_model.py` replaces `Get-LocalModel.ps1`.
+  - New `install.py` replaces `install.ps1`.
+  - The output JSON keeps the same keys. Exit codes: 0 `DONE`/launched, 1 `FAILED`/`TIMEOUT`,
+    2 refused before running.
+  - Flags are the GNU-style forms of the old parameters: `--task-file`, `--read-path`,
+    `--write-scope project`, `--write-path`, `--carry-from`, `--async`, `--no-lock`,
+    `--brave-search`, `--effort`, `--reasoning`, `--timeout-sec`.
+  - Portability details: the slot lock uses `O_CREAT|O_EXCL` and a per-OS PID-liveness test (not
+    `os.kill(pid, 0)`, which kills on Windows). Timeouts kill the whole process tree
+    (`taskkill /T` or a POSIX process group). `--async` runs a detached runner that logs to
+    `<JobDir>/runner.log`. Permission-rule paths are `C:/...` on Windows and `//...` on POSIX.
+- **Security fix: Project-mode writes were not confined to `--write-path`.** Both runners passed
+  `--allowed-tools Read Glob Grep Write Edit`. A bare tool name is an allow rule for every path,
+  so a worker could edit any unlisted file. Only explicit denies on the read-only context dirs
+  held. Found by the first smoke job of the port and reproduced on the PowerShell runner. The
+  runner now grants no file tool by name. Verified afterwards: an outside write is refused, while
+  writes to `out/` and the write paths still work. See `references/protocol.md`.
+- **Documented limitation: reads are not walled.** Read-only tools need no approval in Claude
+  Code, so the worker can read any file the user can.
+- `Invoke-LocalDelegate.ps1` and `Get-LocalModel.ps1` are now **deprecated** thin wrappers over
+  the Python scripts. They keep the old parameters and will be removed in the next release.
+- Removed: `install.ps1`, `tests/Test-ModelRanking.ps1` (ported to `tests/test_delegate.py`), and
+  `examples/run-examples.ps1` (now `examples/run-examples.md`).
+- New tests:
+  - `tests/test_delegate.py`: model ranking against a mock server, helpers, the slot lock, and the
+    runner end to end against `tests/fake_claude.py` (nudge, timeout, failure, steer, Project
+    mode, environment scrubbing).
+  - A GitHub Actions matrix runs the suite on Ubuntu, macOS and Windows.
+
 ## 1.3.0 — 2026-12-07 (rung ladder, coverage, critique: imported from opencode-delegation)
 
 Ported the method of the separate `opencode-delegation` skill (headless `opencode run`

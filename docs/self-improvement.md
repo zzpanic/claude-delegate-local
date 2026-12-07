@@ -74,12 +74,12 @@ stop drift. In order of strength:
 ### Worked example: the subtree deny (2026-12-07)
 
 - **Symptom.** A Project-mode job ended early with every Write and Edit denied, though the paths
-  were in `-WritePaths`.
+  were in `--write-path`.
 - **Instance fix.** The brief was split and the job re-run once the runner was fixed.
 - **Root cause.** The runner added a `<ancestor>/*` deny for every ancestor of each write target,
   to block stray writes beside it. Claude Code matches `/*` against the whole subtree, and deny
   beats allow, so the deny also covered the write targets.
-- **Rule fix.** The ancestor denies were removed from `Invoke-LocalDelegate.ps1`, with a comment
+- **Rule fix.** The ancestor denies were removed from `delegate.py`, with a comment
   saying why. `docs/architecture.md` now explains why ancestors need no deny: an unlisted path
   raises a prompt, which a non-interactive session counts as a denial.
 - **Record.** A dated gotcha in `references/protocol.md` ("A `<dir>/*` deny covers the whole
