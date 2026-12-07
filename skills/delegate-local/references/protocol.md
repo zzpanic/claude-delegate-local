@@ -108,6 +108,17 @@ Claude Code assumes a 200k window. `Get-LocalModel.ps1` reads `context_length` f
 `total_cost_usd` is computed at cloud rates against a local model. Ignore it. `num_turns`,
 `permission_denials` and `usage` are real and useful.
 
+### A `<dir>/*` deny covers the whole subtree (2026-12-07)
+
+Claude Code matches a `Write(<dir>/*)` / `Edit(<dir>/*)` rule against every path below `<dir>`,
+not just its direct children. An earlier script denied `<ancestor>/*` for every ancestor of each
+write target, meaning to block stray writes beside the target. Since deny beats allow, that also
+denied `out/` and every write target below the ancestor. A Project-mode job could then write
+nothing: every Write and Edit came back denied, and the worker ended its turn early. The denies
+are gone. An unlisted path already raises a prompt, which a non-interactive session counts as a
+denial, so the allow-list alone keeps writes in bounds. If a job shows denials on paths it was
+told it could write to, check `settings.json` for a deny whose `/*` covers them.
+
 ## Prompt caching
 
 It works, and `usage` does report it — a plain curl probe with a tiny prompt shows

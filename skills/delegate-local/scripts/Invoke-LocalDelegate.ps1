@@ -322,22 +322,12 @@ function New-DelegateJob {
     # overlap between a read path and a write path still resolves read-only.
     $deny = @('NotebookEdit')
 
-    # Ancestors of a write target are reachable (they are inside the detected workspace) and were
-    # observed catching stray output -- a worker dropped RESULT.md in the repo root. Deny one level
-    # deep with /* rather than /**, so the ancestor itself is sealed while the write target nested
-    # below it stays writable.
-    foreach ($w in $writeAbs) {
-        $ancestor = Split-Path -Parent $w
-        while ($ancestor -and $ancestor -ne (Split-Path -Parent $ancestor)) {
-            $isTarget = $false
-            foreach ($t in $writableDirs) { if (Test-IsUnder $ancestor $t) { $isTarget = $true; break } }
-            if (-not $isTarget) {
-                $a = ConvertTo-RulePath $ancestor
-                $deny += @("Write($a/*)", "Edit($a/*)")
-            }
-            $ancestor = Split-Path -Parent $ancestor
-        }
-    }
+    # No ancestor denies. An earlier version denied `<ancestor>/*` for every ancestor of each write
+    # target, meaning to seal one level only. Claude Code matches `/*` against the whole subtree,
+    # so `Write(C:/Users/<me>/*)` also denied the job's own out\ and every -WritePaths target below
+    # it: a Project-mode job could write nothing. Stray writes to an ancestor are still refused:
+    # defaultMode is `default`, so an unlisted path prompts, and a prompt in a non-interactive
+    # session is a denial.
     foreach ($dir in $contextDirs) {
         $writable = $false
         foreach ($w in $writeAbs) { if ((Test-IsUnder $dir $w) -or (Test-IsUnder $w $dir)) { $writable = $true; break } }

@@ -30,6 +30,7 @@ cloud Claude ──brief.md──▶ Invoke-LocalDelegate.ps1 ──▶ claude -
 | [`skills/local-deep-research/`](skills/local-deep-research/) | Research workflow: `SKILL.md`, scoring rubric, frontmatter schema, validator |
 | [`docs/ranking-and-grading.md`](docs/ranking-and-grading.md) | **How model ranking, job grading, source scoring and the model grade table work** |
 | [`skills/delegate-local/references/grading.md`](skills/delegate-local/references/grading.md) | Grading rubric: verdicts, severities, control catalog, corpus schema, grade-table formula, lessons for writing briefs |
+| [`docs/self-improvement.md`](docs/self-improvement.md) | **How the skills improve themselves**: the correction loop (fix the rule, not just the job), the evidence loop (grades reorder the tiers), and the owner override |
 | [`docs/architecture.md`](docs/architecture.md) | Isolation layers, job directory, concurrency, prompt caching |
 | [`docs/configuration.md`](docs/configuration.md) | Every `config.json` key, and how to add your model |
 | [`config/config.example.json`](config/config.example.json) | Config template |

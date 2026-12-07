@@ -55,9 +55,11 @@ denies writes inside it, so a worker there could never produce its output.
    from the model's context entirely, which also keeps the prompt small for a small model. With
    **no shell**, the permission rules cannot be bypassed.
 2. **Per-job permissions** (`settings.json`, `defaultMode: default`). An *allow-list* of writable
-   paths (`out/` + `-WritePaths`), plus denies on every read-only context dir and on the ancestors
-   of write targets. In a non-interactive session an unlisted path raises a prompt, and a prompt
-   counts as a denial.
+   paths (`out/` + `-WritePaths`), plus denies on every read-only context dir. In a
+   non-interactive session an unlisted path raises a prompt, and a prompt counts as a denial,
+   so the ancestors of write targets need no deny of their own. (An `<ancestor>/*` deny was
+   tried and removed: Claude Code matches `/*` against the whole subtree, so it also denied
+   `out/` and every write target below the ancestor.)
 3. **Scrubbed environment.** Inherited `ANTHROPIC_*` / `CLAUDE_CODE_*` vars are removed, then a
    fixed set is applied: base URL, token, every model alias set to the local id, telemetry and
    auto-memory off, prompt-cache settings, and the real context window. Some flags are

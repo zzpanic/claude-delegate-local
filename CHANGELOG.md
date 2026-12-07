@@ -3,6 +3,16 @@
 Dates are when a behavior was established on the reference setup. Evidence for each is in
 `skills/delegate-local/references/protocol.md`.
 
+## 1.2.1 — 2026-12-07 (subtree deny fix, self-improvement doc)
+
+- Runner fix: the per-job `settings.json` no longer denies `<ancestor>/*` for the ancestors of
+  write targets. Claude Code matches `/*` against the whole subtree, so the deny also covered
+  `out/` and every write target, and a Project-mode job could write nothing. An unlisted path
+  already counts as a denial in a non-interactive session. Gotcha added to
+  `references/protocol.md`; `docs/architecture.md` updated.
+- New `docs/self-improvement.md`: the correction loop, the evidence loop, and the owner override.
+- `config.example.json`: `qwen3.8-27b` ranks first in every tier, ahead of `qwen4-35b-a3b`.
+
 ## 1.2.0 — 2026-12-06 (rename)
 
 - `deep-research` renamed to **`local-deep-research`**: Anthropic ships a built-in skill named
